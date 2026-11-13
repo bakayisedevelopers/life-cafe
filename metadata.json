@@ -1,0 +1,6 @@
+{
+  "name": "Life Café",
+  "description": "Where Great Coffee Meets Genuine Community - Official website for Life Café with full menu, signature drinks, function booking, catering, community events, and gallery.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

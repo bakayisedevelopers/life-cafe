@@ -1,0 +1,191 @@
+import React, { useState } from 'react';
+import { ShoppingBag, X, Trash2, Plus, Minus, Send, CheckCircle2, Coffee } from 'lucide-react';
+import { InquiryBasketItem } from '../types';
+import { ZebraHeaderBorder } from './ZebraBorder';
+
+interface InquiryDrawerProps {
+  isOpen: boolean;
+  onClose: () => void;
+  basket: InquiryBasketItem[];
+  onUpdateQuantity: (id: string, delta: number) => void;
+  onRemoveItem: (id: string) => void;
+  onClearBasket: () => void;
+}
+
+export const InquiryDrawer: React.FC<InquiryDrawerProps> = ({
+  isOpen,
+  onClose,
+  basket,
+  onUpdateQuantity,
+  onRemoveItem,
+  onClearBasket
+}) => {
+  const [submitted, setSubmitted] = useState(false);
+  const [contactInfo, setContactInfo] = useState({ name: '', phone: '', notes: '' });
+
+  if (!isOpen) return null;
+
+  const totalPrice = basket.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitted(true);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-hidden bg-black/50 backdrop-blur-xs animate-fadeIn">
+      <div className="absolute inset-y-0 right-0 max-w-full flex pl-10">
+        <div className="w-screen max-w-md bg-white border-l border-zinc-200 shadow-2xl flex flex-col justify-between text-zinc-900">
+          
+          {/* Drawer Top Zebra Accent */}
+          <div>
+            <ZebraHeaderBorder height="12px" />
+            <div className="p-4 border-b border-zinc-200 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-lg bg-black text-white">
+                  <ShoppingBag className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-zinc-900">Your Pre-Order / Inquiry List</h2>
+                  <p className="text-xs text-zinc-500 font-sans">{basket.length} item(s) selected</p>
+                </div>
+              </div>
+
+              <button
+                onClick={onClose}
+                className="p-2 rounded-xl bg-zinc-100 text-zinc-600 hover:text-black hover:bg-zinc-200"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Drawer Body Content */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            {submitted ? (
+              <div className="py-12 text-center space-y-3">
+                <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto" />
+                <h3 className="text-lg font-bold text-zinc-900">Inquiry Submitted!</h3>
+                <p className="text-xs text-zinc-600 font-sans">
+                  Thank you <strong className="text-zinc-900">{contactInfo.name}</strong>. Our kitchen & barista team at Life Café will prepare your request!
+                </p>
+                <button
+                  onClick={() => {
+                    setSubmitted(false);
+                    onClearBasket();
+                    onClose();
+                  }}
+                  className="mt-4 px-4 py-2 rounded-xl bg-black text-white font-extrabold text-xs hover:bg-zinc-800"
+                >
+                  Done
+                </button>
+              </div>
+            ) : basket.length === 0 ? (
+              <div className="py-16 text-center space-y-3 text-zinc-500">
+                <Coffee className="w-12 h-12 mx-auto text-zinc-400" />
+                <p className="text-sm font-bold text-zinc-800">Your inquiry list is empty</p>
+                <p className="text-xs text-zinc-500 max-w-xs mx-auto font-sans">
+                  Browse our menu and click "Add to Inquiry" on your favorite breakfasts, wraps, burgers, or Dirty Chais!
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {basket.map((item) => (
+                  <div
+                    key={item.id}
+                    className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex-1">
+                      <h4 className="text-xs font-bold text-zinc-900">{item.name}</h4>
+                      {item.specialNotes && (
+                        <span className="text-[10px] text-zinc-500 font-mono block">
+                          Note: {item.specialNotes}
+                        </span>
+                      )}
+                      <span className="text-xs text-zinc-900 font-extrabold mt-0.5 block">
+                        R{item.price * item.quantity}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center rounded-lg bg-white border border-zinc-200 p-1">
+                        <button
+                          onClick={() => onUpdateQuantity(item.id, -1)}
+                          className="p-1 hover:text-black text-zinc-600"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="px-2 text-xs font-bold text-zinc-900">{item.quantity}</span>
+                        <button
+                          onClick={() => onUpdateQuantity(item.id, 1)}
+                          className="p-1 hover:text-black text-zinc-600"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      <button
+                        onClick={() => onRemoveItem(item.id)}
+                        className="p-1.5 text-zinc-400 hover:text-red-600"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+                <div className="p-3 rounded-xl bg-zinc-100 border border-zinc-200 space-y-2">
+                  <div className="flex justify-between text-xs text-zinc-600 font-sans">
+                    <span>Estimated Total</span>
+                    <span className="text-base font-extrabold text-zinc-900">R{totalPrice}</span>
+                  </div>
+                </div>
+
+                <form onSubmit={handleSubmit} className="pt-2 space-y-3">
+                  <h4 className="text-xs font-black text-zinc-900 uppercase font-mono">Your Contact Info</h4>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Your Name *"
+                    value={contactInfo.name}
+                    onChange={e => setContactInfo({ ...contactInfo, name: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs focus:outline-none focus:border-zinc-900"
+                  />
+                  <input
+                    type="tel"
+                    required
+                    placeholder="Phone / WhatsApp Number *"
+                    value={contactInfo.phone}
+                    onChange={e => setContactInfo({ ...contactInfo, phone: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs focus:outline-none focus:border-zinc-900"
+                  />
+                  <textarea
+                    rows={2}
+                    placeholder="Special requests, arrival time, or coffee milk choices..."
+                    value={contactInfo.notes}
+                    onChange={e => setContactInfo({ ...contactInfo, notes: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs focus:outline-none focus:border-zinc-900"
+                  />
+
+                  <button
+                    type="submit"
+                    className="w-full py-3 rounded-xl bg-black text-white font-extrabold text-xs hover:bg-zinc-800 flex items-center justify-center gap-2 shadow-md"
+                  >
+                    <Send className="w-4 h-4" />
+                    Send Pre-Order Inquiry (R{totalPrice})
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
+
+          {/* Drawer Bottom Zebra Accent */}
+          <div>
+            <ZebraHeaderBorder height="12px" />
+          </div>
+
+        </div>
+      </div>
+    </div>
+  );
+};
