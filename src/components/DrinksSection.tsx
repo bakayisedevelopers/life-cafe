@@ -14,6 +14,7 @@ import {
 import { COFFEE_DRINKS } from '../data/menuData';
 import { CoffeeDrink } from '../types';
 import { ZebraHeaderBorder, ZebraDivider } from './ZebraBorder';
+import signatureDirtyChaiImg from '../assets/images/signature_dirty_chai_1785517600656.jpg';
 
 interface DrinksSectionProps {
   onAddToBasket: (drink: CoffeeDrink) => void;
@@ -92,7 +93,7 @@ export const DrinksSection: React.FC<DrinksSectionProps> = ({ onAddToBasket }) =
               <div className="rounded-2xl bg-zinc-900 text-white border border-zinc-800 p-4 shadow-xl relative overflow-hidden">
                 <div className="relative h-56 rounded-xl overflow-hidden mb-3 bg-black">
                   <img
-                    src="/src/assets/images/signature_dirty_chai_1785517600656.jpg"
+                    src={signatureDirtyChaiImg}
                     alt="Signature Dirty Chai"
                     className="w-full h-full object-cover"
                     referrerPolicy="no-referrer"

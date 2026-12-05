@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { BRAND_PROFILE } from '../data/cafeData';
 import { ZebraHeaderBorder, ZebraDivider } from './ZebraBorder';
+import { submitContactMessage } from '../firebase';
 
 export const ContactSection: React.FC = () => {
   const [msgForm, setMsgForm] = useState({
@@ -22,10 +23,25 @@ export const ContactSection: React.FC = () => {
   });
 
   const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleMsgSubmit = (e: React.FormEvent) => {
+  const handleMsgSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSent(true);
+    setErrorMsg(null);
+    setSending(true);
+    try {
+      await submitContactMessage(msgForm);
+      setSent(true);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error && !err.message.startsWith('{')
+          ? err.message
+          : 'Could not send your message right now. Please try again.'
+      );
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -218,12 +234,19 @@ export const ContactSection: React.FC = () => {
                     />
                   </div>
 
+                  {errorMsg && (
+                    <p className="text-xs text-red-600 font-medium bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
+                      {errorMsg}
+                    </p>
+                  )}
+
                   <button
                     type="submit"
-                    className="w-full py-3.5 rounded-xl bg-black text-white font-extrabold text-sm hover:bg-zinc-800 transition-all flex items-center justify-center gap-2 shadow-md"
+                    disabled={sending}
+                    className="w-full py-3.5 rounded-xl bg-black text-white font-extrabold text-sm hover:bg-zinc-800 disabled:opacity-60 transition-all flex items-center justify-center gap-2 shadow-md"
                   >
                     <Send className="w-4 h-4" />
-                    Send Message
+                    {sending ? 'Sending Message...' : 'Send Message'}
                   </button>
                 </form>
               )}

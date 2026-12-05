@@ -28,15 +28,18 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const navItems = [
-    { id: 'home', label: 'Home' },
+  const primaryNavItems = [
+    { id: 'home', label: 'Home Reel' },
     { id: 'menu', label: 'Our Menu' },
     { id: 'drinks', label: 'Signature Drinks' },
-    { id: 'catering', label: 'Functions & Catering' },
-    { id: 'events', label: 'Events' },
     { id: 'gallery', label: 'Gallery' },
     { id: 'about', label: 'About Us' },
     { id: 'contact', label: 'Contact' },
+  ];
+
+  const otherServicesItems = [
+    { id: 'venue', label: 'Venue', subtitle: 'Private spaces, meetings & gatherings' },
+    { id: 'catering', label: 'Catering', subtitle: 'Gourmet platters & barista coffee bar' },
   ];
 
   // Lock background scroll when overlay is open
@@ -128,50 +131,97 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </header>
 
-      {/* Modern Navigation Menu Overlay (Light Theme, Vertical Scrollable, Scrollbar Hidden) */}
+      {/* Modern Transparent Frosted-Glass Navigation Overlay */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-40 bg-white/98 backdrop-blur-3xl flex flex-col justify-center items-center p-6 overflow-hidden">
-          {/* Scrollable Container inside Overlay */}
-          <div className="w-full max-w-lg mx-auto flex flex-col justify-start items-center overflow-y-auto overflow-x-hidden max-h-[85vh] py-8 space-y-8 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-            
-            <p className="text-[11px] font-mono text-zinc-900 uppercase tracking-widest font-black mb-2">
-              Explore Life Café
-            </p>
+        <div
+          className="fixed inset-0 z-40 bg-black/55 backdrop-blur-2xl flex flex-col justify-center items-center p-4 sm:p-6 pt-20 overflow-hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <div
+            className="w-full max-w-md mx-auto rounded-3xl bg-white/10 backdrop-blur-xl border border-white/15 shadow-2xl p-6 sm:p-7 text-white max-h-[82dvh] overflow-y-auto overflow-x-hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden space-y-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <p className="text-[11px] font-mono text-zinc-300 uppercase tracking-[0.2em] font-semibold">
+                Explore Life Café
+              </p>
+              <span className="text-[11px] font-mono text-amber-400">Pretoria</span>
+            </div>
 
-            <nav className="flex flex-col space-y-5 text-center w-full">
-              {navItems.map((item) => {
+            <nav className="flex flex-col space-y-1.5 w-full" aria-label="Main navigation">
+              {primaryNavItems.map((item) => {
                 const isActive = activeTab === item.id;
                 return (
                   <button
                     key={item.id}
                     onClick={() => handleNavClick(item.id)}
-                    className={`text-center text-2xl sm:text-4xl font-serif tracking-tight transition-all py-1.5 cursor-pointer block select-none focus:outline-none ${
-                      isActive 
-                        ? 'text-black font-black scale-105 underline decoration-zinc-900 decoration-2' 
-                        : 'text-zinc-500 hover:text-zinc-900 hover:scale-102'
+                    className={`w-full flex items-center justify-between px-4 py-2.5 rounded-2xl text-left transition-all cursor-pointer select-none focus:outline-none ${
+                      isActive
+                        ? 'bg-white/15 border border-white/20 text-white font-bold'
+                        : 'text-zinc-200 hover:bg-white/10 hover:text-white border border-transparent'
                     }`}
                   >
-                    {item.label}
+                    <span className="font-serif text-xl sm:text-2xl tracking-tight">
+                      {item.label}
+                    </span>
+                    {isActive && (
+                      <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                    )}
                   </button>
                 );
               })}
             </nav>
 
-            <div className="pt-8 border-t border-zinc-200 w-full text-center space-y-4">
-              <button
-                onClick={() => handleNavClick('catering')}
-                className={`text-center text-sm tracking-widest uppercase font-mono block mx-auto focus:outline-none transition-colors ${
-                  activeTab === 'catering' ? 'text-black font-extrabold' : 'text-zinc-600 hover:text-zinc-900'
-                }`}
-              >
-                Book Function & Catering
-              </button>
-
-              <p className="text-[11px] text-zinc-500 font-mono tracking-wider">
-                Call: {BRAND_PROFILE.phone} • Pretoria, GP
+            <div className="pt-4 border-t border-white/15 space-y-2.5 w-full">
+              <p className="px-1 text-[11px] font-mono text-amber-400 uppercase tracking-[0.2em] font-semibold">
+                Other Services
               </p>
+              <div className="flex flex-col space-y-2">
+                {otherServicesItems.map((service) => {
+                  const isActive = activeTab === service.id;
+                  return (
+                    <button
+                      key={service.id}
+                      onClick={() => handleNavClick(service.id)}
+                      className={`w-full px-4 py-3 rounded-2xl text-left transition-all flex items-center justify-between gap-3 border ${
+                        isActive
+                          ? 'bg-white/15 border-white/25 text-white'
+                          : 'bg-white/8 hover:bg-white/15 border-white/10 text-zinc-100'
+                      }`}
+                    >
+                      <div>
+                        <p className="font-serif text-lg sm:text-xl text-white leading-tight">
+                          {service.label}
+                        </p>
+                        <p className="text-[11px] text-zinc-300 mt-0.5">
+                          {service.subtitle}
+                        </p>
+                      </div>
+                      {isActive && (
+                        <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
+            <div className="pt-4 border-t border-white/15 w-full flex flex-col items-center gap-3 text-center">
+              <button
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenBasket();
+                }}
+                className="w-full min-h-[46px] px-5 py-2.5 rounded-2xl bg-white hover:bg-zinc-200 text-black text-sm font-extrabold flex items-center justify-center gap-2 shadow-lg transition-colors"
+              >
+                <ShoppingBag className="w-4 h-4" />
+                Open Inquiry List ({basketCount})
+              </button>
+
+              <p className="text-[11px] text-zinc-300 font-mono tracking-wider">
+                Call: {BRAND_PROFILE.phone} · Pretoria, GP
+              </p>
+            </div>
           </div>
         </div>
       )}

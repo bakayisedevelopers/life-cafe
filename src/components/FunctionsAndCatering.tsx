@@ -14,6 +14,7 @@ import {
 import { CATERING_PACKAGES } from '../data/menuData';
 import { BRAND_PROFILE } from '../data/cafeData';
 import { ZebraHeaderBorder, ZebraDivider } from './ZebraBorder';
+import { submitFunctionBooking } from '../firebase';
 
 export const FunctionsAndCatering: React.FC = () => {
   const [formData, setFormData] = useState({
@@ -29,10 +30,25 @@ export const FunctionsAndCatering: React.FC = () => {
   });
 
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      await submitFunctionBooking(formData);
+      setSubmitted(true);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error && !err.message.startsWith('{')
+          ? err.message
+          : 'Could not submit your function request right now. Please try again.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const togglePlatter = (id: string) => {
@@ -283,12 +299,19 @@ export const FunctionsAndCatering: React.FC = () => {
                 />
               </div>
 
+              {errorMsg && (
+                <p className="text-xs text-red-600 font-medium bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
+                  {errorMsg}
+                </p>
+              )}
+
               <button
                 type="submit"
-                className="w-full py-3.5 rounded-xl bg-black text-white font-extrabold text-sm hover:bg-zinc-800 transition-all shadow-md flex items-center justify-center gap-2"
+                disabled={submitting}
+                className="w-full py-3.5 rounded-xl bg-black text-white font-extrabold text-sm hover:bg-zinc-800 disabled:opacity-60 transition-all shadow-md flex items-center justify-center gap-2"
               >
                 <Send className="w-4 h-4" />
-                Submit Function Request
+                {submitting ? 'Submitting Request...' : 'Submit Function Request'}
               </button>
             </form>
           )}

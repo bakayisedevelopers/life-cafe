@@ -1,4 +1,6 @@
 import { MenuItem, CoffeeDrink, CateringOption } from '../types';
+import signatureDirtyChaiImg from '../assets/images/signature_dirty_chai_1785517600656.jpg';
+import lifeCafeHeroImg from '../assets/images/life_cafe_hero_1785517584856.jpg';
 
 export const MENU_ITEMS: MenuItem[] = [
   // ALL DAY BREAKFAST
@@ -257,7 +259,7 @@ export const COFFEE_DRINKS: CoffeeDrink[] = [
     isSignature: true,
     caffeineLevel: 'high',
     temp: 'both',
-    image: '/src/assets/images/signature_dirty_chai_1785517600656.jpg',
+    image: signatureDirtyChaiImg,
     flavorNotes: ['Cinnamon', 'Cardamom', 'Rich Espresso', 'Silky Vanilla']
   },
   {
@@ -268,7 +270,7 @@ export const COFFEE_DRINKS: CoffeeDrink[] = [
     isSignature: true,
     caffeineLevel: 'medium',
     temp: 'hot',
-    image: '/src/assets/images/life_cafe_hero_1785517584856.jpg',
+    image: lifeCafeHeroImg,
     flavorNotes: ['Dark Chocolate', 'Toasted Hazelnut', 'Smooth Crema']
   },
   {

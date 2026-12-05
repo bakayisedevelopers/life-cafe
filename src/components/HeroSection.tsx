@@ -18,6 +18,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { ZebraHeaderBorder } from './ZebraBorder';
 import { LifeCafeLogo } from './Logo';
+import signatureDirtyChaiImg from '../assets/images/signature_dirty_chai_1785517600656.jpg';
 
 export interface HeroDishSlide {
   id: string;
@@ -103,7 +104,7 @@ export const ALL_SHOWCASE_SLIDES: HeroDishSlide[] = [
     price: 45,
     badgeText: '#1 Drink Favorite',
     description: 'Authentic spiced chai with a double shot of specialty espresso and silky micro-foamed milk.',
-    image: '/src/assets/images/signature_dirty_chai_1785517600656.jpg',
+    image: signatureDirtyChaiImg,
     type: 'top'
   },
   {
@@ -466,10 +467,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate, onAddToBas
           </button>
 
           <button
-            onClick={() => onNavigate('catering')}
+            onClick={() => onNavigate('venue')}
             className="w-full sm:w-auto px-5 py-3.5 rounded-xl bg-black text-white font-extrabold text-sm hover:bg-zinc-800 transition-all flex items-center justify-center gap-1.5 shadow-xs"
           >
-            Book Function
+            Explore Venue
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>

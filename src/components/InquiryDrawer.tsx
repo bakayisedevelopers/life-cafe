@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ShoppingBag, X, Trash2, Plus, Minus, Send, CheckCircle2, Coffee } from 'lucide-react';
 import { InquiryBasketItem } from '../types';
 import { ZebraHeaderBorder } from './ZebraBorder';
+import { submitMenuInquiry } from '../firebase';
 
 interface InquiryDrawerProps {
   isOpen: boolean;
@@ -21,15 +22,36 @@ export const InquiryDrawer: React.FC<InquiryDrawerProps> = ({
   onClearBasket
 }) => {
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [contactInfo, setContactInfo] = useState({ name: '', phone: '', notes: '' });
 
   if (!isOpen) return null;
 
   const totalPrice = basket.reduce((sum, item) => sum + (item.price * item.quantity), 0);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      await submitMenuInquiry({
+        customerName: contactInfo.name,
+        phone: contactInfo.phone,
+        notes: contactInfo.notes,
+        items: basket,
+        estimatedTotal: totalPrice,
+      });
+      setSubmitted(true);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error && !err.message.startsWith('{')
+          ? err.message
+          : 'Could not submit your inquiry right now. Please try again.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -167,12 +189,19 @@ export const InquiryDrawer: React.FC<InquiryDrawerProps> = ({
                     className="w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs focus:outline-none focus:border-zinc-900"
                   />
 
+                  {errorMsg && (
+                    <p className="text-xs text-red-600 font-medium bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                      {errorMsg}
+                    </p>
+                  )}
+
                   <button
                     type="submit"
-                    className="w-full py-3 rounded-xl bg-black text-white font-extrabold text-xs hover:bg-zinc-800 flex items-center justify-center gap-2 shadow-md"
+                    disabled={submitting}
+                    className="w-full py-3 rounded-xl bg-black text-white font-extrabold text-xs hover:bg-zinc-800 disabled:opacity-60 flex items-center justify-center gap-2 shadow-md"
                   >
                     <Send className="w-4 h-4" />
-                    Send Pre-Order Inquiry (R{totalPrice})
+                    {submitting ? 'Sending Inquiry...' : `Send Pre-Order Inquiry (R${totalPrice})`}
                   </button>
                 </form>
               </div>

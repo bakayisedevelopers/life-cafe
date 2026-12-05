@@ -1,4 +1,6 @@
 import { CafeValue, TeamMember, CommunityEvent, GalleryItem } from '../types';
+import lifeCafeHeroImg from '../assets/images/life_cafe_hero_1785517584856.jpg';
+import signatureDirtyChaiImg from '../assets/images/signature_dirty_chai_1785517600656.jpg';
 
 export const BRAND_PROFILE = {
   name: 'Life Café',
@@ -141,14 +143,14 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     id: 'gallery-1',
     title: 'Artisan Latte Art',
     category: 'coffee',
-    image: '/src/assets/images/life_cafe_hero_1785517584856.jpg',
+    image: lifeCafeHeroImg,
     caption: 'Our Cappuccino served in signature white ceramic with custom latte art.'
   },
   {
     id: 'gallery-2',
     title: 'Signature Dirty Chai',
     category: 'coffee',
-    image: '/src/assets/images/signature_dirty_chai_1785517600656.jpg',
+    image: signatureDirtyChaiImg,
     caption: 'A delicious combination of authentic chai spices, espresso, and steamed milk.'
   },
   {

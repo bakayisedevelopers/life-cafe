@@ -1,0 +1,184 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 3
+        && email.size() <= 160
+        && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidMenuInquiry(data) {
+      return data.keys().hasAll(['customerName', 'phone', 'notes', 'items', 'estimatedTotal', 'status', 'createdAt'])
+        && data.keys().hasOnly(['customerName', 'phone', 'notes', 'items', 'estimatedTotal', 'status', 'createdAt'])
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 40
+        && data.notes is string && data.notes.size() <= 1000
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && data.items[0] is map
+        && data.items[0].keys().hasAll(['id', 'name', 'price', 'quantity'])
+        && data.items[0].keys().hasOnly(['id', 'name', 'price', 'quantity', 'specialNotes'])
+        && data.items[0].id is string && data.items[0].id.size() <= 128
+        && data.items[0].name is string && data.items[0].name.size() >= 1 && data.items[0].name.size() <= 150
+        && data.items[0].price is number && data.items[0].price >= 0
+        && data.items[0].quantity is number && data.items[0].quantity >= 1 && data.items[0].quantity <= 100
+        && data.estimatedTotal is number && data.estimatedTotal > 0 && data.estimatedTotal <= 1000000
+        && data.status in ['pending', 'confirmed', 'completed', 'cancelled']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFunctionBooking(data) {
+      return data.keys().hasAll(['name', 'email', 'phone', 'eventDate', 'eventTime', 'guests', 'eventType', 'notes', 'selectedPlatters', 'status', 'createdAt'])
+        && data.keys().hasOnly(['name', 'email', 'phone', 'eventDate', 'eventTime', 'guests', 'eventType', 'notes', 'selectedPlatters', 'status', 'createdAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isValidEmail(data.email)
+        && data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 40
+        && data.eventDate is string && data.eventDate.size() >= 4 && data.eventDate.size() <= 30
+        && data.eventTime is string && data.eventTime.size() >= 2 && data.eventTime.size() <= 20
+        && data.guests is number && data.guests >= 2 && data.guests <= 60
+        && data.eventType is string && data.eventType.size() >= 1 && data.eventType.size() <= 80
+        && data.notes is string && data.notes.size() <= 1500
+        && data.selectedPlatters is list && data.selectedPlatters.size() <= 20
+        && (data.selectedPlatters.size() == 0 || (data.selectedPlatters[0] is string && data.selectedPlatters[0].size() <= 100))
+        && data.status in ['pending', 'confirmed', 'cancelled']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEventRsvp(data) {
+      return data.keys().hasAll(['eventId', 'eventTitle', 'eventDate', 'eventTime', 'attendeeName', 'createdAt'])
+        && data.keys().hasOnly(['eventId', 'eventTitle', 'eventDate', 'eventTime', 'attendeeName', 'createdAt'])
+        && isValidId(data.eventId) && data.eventId.size() <= 100
+        && data.eventTitle is string && data.eventTitle.size() >= 1 && data.eventTitle.size() <= 150
+        && data.eventDate is string && data.eventDate.size() >= 1 && data.eventDate.size() <= 80
+        && data.eventTime is string && data.eventTime.size() >= 1 && data.eventTime.size() <= 80
+        && data.attendeeName is string && data.attendeeName.size() >= 1 && data.attendeeName.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'subject', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['name', 'email', 'subject', 'message', 'status', 'createdAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isValidEmail(data.email)
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 3000
+        && data.status in ['unread', 'read', 'replied']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReelComment(data) {
+      return data.keys().hasAll(['reelId', 'author', 'text', 'createdAt'])
+        && data.keys().hasOnly(['reelId', 'author', 'text', 'createdAt'])
+        && isValidId(data.reelId) && data.reelId.size() <= 100
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 80
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    // Connection check sentinel document (read-only)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Admin registry (read-only from client; managed in Firebase Console)
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && request.auth.uid == adminId;
+      allow list, write: if false;
+    }
+
+    // Pre-order / menu inquiries (contains PII: phone)
+    match /menuInquiries/{inquiryId} {
+      allow get, list, delete: if isVerifiedAdmin();
+      allow create: if isValidId(inquiryId)
+        && isValidMenuInquiry(incoming())
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedAdmin()
+        && isValidId(inquiryId)
+        && isValidMenuInquiry(incoming())
+        && incoming().createdAt == existing().createdAt
+        && existing().status != 'completed'
+        && existing().status != 'cancelled'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+    }
+
+    // Function & catering reservations (contains PII: email, phone)
+    match /functionBookings/{bookingId} {
+      allow get, list, delete: if isVerifiedAdmin();
+      allow create: if isValidId(bookingId)
+        && isValidFunctionBooking(incoming())
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedAdmin()
+        && isValidId(bookingId)
+        && isValidFunctionBooking(incoming())
+        && incoming().createdAt == existing().createdAt
+        && existing().status != 'cancelled'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+    }
+
+    // Community event RSVPs (contains attendee names)
+    match /eventRsvps/{rsvpId} {
+      allow get, list, delete: if isVerifiedAdmin();
+      allow create: if isValidId(rsvpId)
+        && isValidEventRsvp(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+    }
+
+    // Contact form messages (contains PII: email)
+    match /contactMessages/{messageId} {
+      allow get, list, delete: if isVerifiedAdmin();
+      allow create: if isValidId(messageId)
+        && isValidContactMessage(incoming())
+        && incoming().status == 'unread'
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedAdmin()
+        && isValidId(messageId)
+        && isValidContactMessage(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+    }
+
+    // Reel comments (public guest display names & dish comments only, no PII)
+    match /reelComments/{commentId} {
+      allow get: if isValidId(commentId);
+      allow list: if resource.data.reelId is string && resource.data.reelId.size() <= 100;
+      allow create: if isValidId(commentId)
+        && isValidReelComment(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedAdmin();
+    }
+  }
+}

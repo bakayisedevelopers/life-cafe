@@ -88,7 +88,12 @@ export const QuickHighlights: React.FC<{ onNavigate: (tab: string) => void }> = 
           </div>
 
           <button
-            onClick={() => onNavigate('about')}
+            onClick={() => {
+              onNavigate('about');
+              setTimeout(() => {
+                document.getElementById('our-story')?.scrollIntoView({ behavior: 'smooth' });
+              }, 50);
+            }}
             className="shrink-0 px-6 py-3 rounded-xl bg-black text-white font-extrabold text-sm hover:bg-zinc-800 transition-all shadow-md"
           >
             Read Our Story

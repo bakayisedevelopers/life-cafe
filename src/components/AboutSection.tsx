@@ -13,11 +13,30 @@ import {
 import { BRAND_PROFILE, VALUES, WHO_WE_SERVE, TEAM_MEMBERS } from '../data/cafeData';
 import { ZebraHeaderBorder, ZebraDivider } from './ZebraBorder';
 import { LifeCafeLogo } from './Logo';
+import { HeroSection } from './HeroSection';
+import { QuickHighlights } from './QuickHighlights';
 
-export const AboutSection: React.FC = () => {
+interface AboutSectionProps {
+  onNavigate: (tab: string) => void;
+  onAddToBasket: (
+    item: { id: string; name: string; price: number },
+    quantity?: number,
+    option?: string
+  ) => void;
+}
+
+export const AboutSection: React.FC<AboutSectionProps> = ({
+  onNavigate,
+  onAddToBasket,
+}) => {
   return (
-    <section className="py-10 bg-zinc-50 text-zinc-900 min-h-screen">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className="bg-zinc-50 text-zinc-900 min-h-screen">
+      {/* Previous Home Page Showcase & Highlights */}
+      <HeroSection onNavigate={onNavigate} onAddToBasket={onAddToBasket} />
+      <QuickHighlights onNavigate={onNavigate} />
+
+      <section id="our-story" className="py-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Zebra Framed Header Banner */}
         <div className="relative rounded-2xl bg-white border border-zinc-200 p-6 sm:p-10 mb-10 shadow-sm overflow-hidden">
@@ -131,7 +150,44 @@ export const AboutSection: React.FC = () => {
           ))}
         </div>
 
+        </div>
+      </section>
+
+      {/* Quick Teaser for Menu */}
+      <div className="py-12 bg-white border-t border-zinc-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-4">
+          <span className="text-amber-600 font-mono text-xs uppercase tracking-widest font-extrabold">
+            EXPLORE THE CAFÉ
+          </span>
+          <h2 className="font-serif text-3xl sm:text-4xl font-extrabold text-zinc-900">
+            Discover Our Signature Menu
+          </h2>
+          <p className="text-zinc-600 text-sm max-w-2xl mx-auto font-sans">
+            From our famous Life Breakfast and spicy chicken livers to artisan Dirty Chais and loaded social snacks.
+          </p>
+
+          <div className="pt-4 flex flex-wrap justify-center gap-4">
+            <button
+              onClick={() => {
+                onNavigate('menu');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="px-6 py-3 rounded-xl bg-black text-white font-extrabold text-sm shadow-lg hover:bg-zinc-800 transition-all transform hover:-translate-y-0.5"
+            >
+              View All Food Items
+            </button>
+            <button
+              onClick={() => {
+                onNavigate('drinks');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="px-6 py-3 rounded-xl bg-zinc-100 border border-zinc-300 text-zinc-900 font-bold text-sm hover:bg-zinc-200 transition-all"
+            >
+              View Coffee & Drinks
+            </button>
+          </div>
+        </div>
       </div>
-    </section>
+    </div>
   );
 };

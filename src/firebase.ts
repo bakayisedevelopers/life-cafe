@@ -1,0 +1,363 @@
+import { initializeApp } from 'firebase/app';
+import { getAnalytics, isSupported } from 'firebase/analytics';
+import { getAuth } from 'firebase/auth';
+import {
+  addDoc,
+  collection,
+  doc,
+  getDocFromServer,
+  getDocs,
+  getFirestore,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  where,
+} from 'firebase/firestore';
+import { InquiryBasketItem } from './types';
+
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
+};
+
+export const app = initializeApp(firebaseConfig);
+export const db = getFirestore(app);
+export const auth = getAuth(app);
+
+if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
+  isSupported()
+    .then((supported) => {
+      if (supported) {
+        getAnalytics(app);
+      }
+    })
+    .catch(() => {
+      // Analytics is optional; ignore if blocked by browser privacy settings
+    });
+}
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+let connectionTested = false;
+
+export async function testConnection(): Promise<void> {
+  if (connectionTested) return;
+  connectionTested = true;
+  const path = 'test/connection';
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message.includes('the client is offline')
+    ) {
+      console.error('Please check your Firebase configuration.');
+    }
+    // Non-fatal on startup; surfaced if Firestore is unreachable
+    console.warn('Firestore connection check:', path, error);
+  }
+}
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
+
+export async function submitMenuInquiry(input: {
+  customerName: string;
+  phone: string;
+  notes: string;
+  items: InquiryBasketItem[];
+  estimatedTotal: number;
+}): Promise<string> {
+  const customerName = input.customerName.trim().slice(0, 120);
+  const phone = input.phone.trim().slice(0, 40);
+  const notes = input.notes.trim().slice(0, 1000);
+
+  if (!customerName) {
+    throw new Error('Please enter your name.');
+  }
+  if (phone.length < 5) {
+    throw new Error('Please enter a valid phone or WhatsApp number.');
+  }
+  if (!input.items.length) {
+    throw new Error('Your inquiry list is empty.');
+  }
+
+  const items = input.items.slice(0, 50).map((item) => {
+    const cleanItem: {
+      id: string;
+      name: string;
+      price: number;
+      quantity: number;
+      specialNotes?: string;
+    } = {
+      id: String(item.id).slice(0, 128),
+      name: String(item.name).trim().slice(0, 150),
+      price: Math.max(0, Number(item.price) || 0),
+      quantity: Math.min(100, Math.max(1, Math.round(Number(item.quantity) || 1))),
+    };
+    if (item.specialNotes && item.specialNotes.trim()) {
+      cleanItem.specialNotes = item.specialNotes.trim().slice(0, 300);
+    }
+    return cleanItem;
+  });
+
+  const estimatedTotal = Math.max(1, Math.min(1000000, Number(input.estimatedTotal) || 0));
+  const path = 'menuInquiries';
+
+  try {
+    const docRef = await addDoc(collection(db, path), {
+      customerName,
+      phone,
+      notes,
+      items,
+      estimatedTotal,
+      status: 'pending',
+      createdAt: serverTimestamp(),
+    });
+    return docRef.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function submitFunctionBooking(input: {
+  name: string;
+  email: string;
+  phone: string;
+  date: string;
+  time: string;
+  guests: number;
+  eventType: string;
+  notes: string;
+  selectedPlatters: string[];
+}): Promise<string> {
+  const name = input.name.trim().slice(0, 120);
+  const email = input.email.trim().slice(0, 160);
+  const phone = input.phone.trim().slice(0, 40);
+  const eventDate = input.date.trim().slice(0, 30);
+  const eventTime = (input.time || '10:00').trim().slice(0, 20);
+  const guests = Math.min(60, Math.max(2, Math.round(Number(input.guests) || 10)));
+  const eventType = input.eventType.trim().slice(0, 80);
+  const notes = input.notes.trim().slice(0, 1500);
+  const selectedPlatters = input.selectedPlatters
+    .slice(0, 20)
+    .map((p) => String(p).trim().slice(0, 100))
+    .filter(Boolean);
+
+  if (!name) throw new Error('Please enter your full name.');
+  if (!EMAIL_PATTERN.test(email)) throw new Error('Please enter a valid email address.');
+  if (phone.length < 5) throw new Error('Please enter a valid phone or WhatsApp number.');
+  if (eventDate.length < 4) throw new Error('Please select a requested date.');
+
+  const path = 'functionBookings';
+
+  try {
+    const docRef = await addDoc(collection(db, path), {
+      name,
+      email,
+      phone,
+      eventDate,
+      eventTime,
+      guests,
+      eventType,
+      notes,
+      selectedPlatters,
+      status: 'pending',
+      createdAt: serverTimestamp(),
+    });
+    return docRef.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function submitEventRsvp(input: {
+  eventId: string;
+  eventTitle: string;
+  eventDate: string;
+  eventTime: string;
+  attendeeName: string;
+}): Promise<string> {
+  const rawEventId = input.eventId.trim().slice(0, 100);
+  const eventId = ID_PATTERN.test(rawEventId)
+    ? rawEventId
+    : rawEventId.replace(/[^a-zA-Z0-9_-]/g, '-');
+  const eventTitle = input.eventTitle.trim().slice(0, 150);
+  const eventDate = input.eventDate.trim().slice(0, 80);
+  const eventTime = input.eventTime.trim().slice(0, 80);
+  const attendeeName = input.attendeeName.trim().slice(0, 120);
+
+  if (!attendeeName) throw new Error('Please enter your name.');
+  if (!eventId) throw new Error('Invalid event selection.');
+
+  const path = 'eventRsvps';
+
+  try {
+    const docRef = await addDoc(collection(db, path), {
+      eventId,
+      eventTitle,
+      eventDate,
+      eventTime,
+      attendeeName,
+      createdAt: serverTimestamp(),
+    });
+    return docRef.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function submitContactMessage(input: {
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+}): Promise<string> {
+  const name = input.name.trim().slice(0, 120);
+  const email = input.email.trim().slice(0, 160);
+  const subject = input.subject.trim().slice(0, 120);
+  const message = input.message.trim().slice(0, 3000);
+
+  if (!name) throw new Error('Please enter your name.');
+  if (!EMAIL_PATTERN.test(email)) throw new Error('Please enter a valid email address.');
+  if (!message) throw new Error('Please enter a message.');
+
+  const path = 'contactMessages';
+
+  try {
+    const docRef = await addDoc(collection(db, path), {
+      name,
+      email,
+      subject,
+      message,
+      status: 'unread',
+      createdAt: serverTimestamp(),
+    });
+    return docRef.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export interface ReelCommentRecord {
+  id: string;
+  reelId: string;
+  author: string;
+  text: string;
+  timeLabel: string;
+}
+
+export async function loadReelComments(reelId: string): Promise<ReelCommentRecord[]> {
+  const cleanReelId = ID_PATTERN.test(reelId.trim())
+    ? reelId.trim().slice(0, 100)
+    : reelId.trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 100);
+  if (!cleanReelId) return [];
+
+  const path = 'reelComments';
+  try {
+    const q = query(
+      collection(db, path),
+      where('reelId', '==', cleanReelId),
+      orderBy('createdAt', 'desc'),
+      limit(25)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        reelId: String(data.reelId || cleanReelId),
+        author: String(data.author || 'Guest'),
+        text: String(data.text || ''),
+        timeLabel: 'Just now',
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function submitReelComment(input: {
+  reelId: string;
+  author: string;
+  text: string;
+}): Promise<string> {
+  const cleanReelId = ID_PATTERN.test(input.reelId.trim())
+    ? input.reelId.trim().slice(0, 100)
+    : input.reelId.trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 100);
+  const author = input.author.trim().slice(0, 80);
+  const text = input.text.trim().slice(0, 500);
+
+  if (!cleanReelId) throw new Error('Invalid reel item.');
+  if (!author) throw new Error('Please enter your name.');
+  if (!text) throw new Error('Please write a comment.');
+
+  const path = 'reelComments';
+  try {
+    const docRef = await addDoc(collection(db, path), {
+      reelId: cleanReelId,
+      author,
+      text,
+      createdAt: serverTimestamp(),
+    });
+    return docRef.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}

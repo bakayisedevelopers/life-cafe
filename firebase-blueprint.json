@@ -1,0 +1,258 @@
+{
+  "entities": {
+    "MenuInquiry": {
+      "title": "MenuInquiry",
+      "description": "A customer menu pre-order or catering item inquiry submitted from the Life Café inquiry basket.",
+      "type": "object",
+      "properties": {
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Full name of the customer submitting the inquiry"
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "description": "Phone or WhatsApp number for follow-up"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Optional special requests, arrival time, or milk preferences"
+        },
+        "items": {
+          "type": "array",
+          "description": "Line items included in the pre-order inquiry (max 50 items)"
+        },
+        "estimatedTotal": {
+          "type": "number",
+          "description": "Estimated total in ZAR"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "confirmed", "completed", "cancelled"],
+          "description": "Processing status of the pre-order inquiry"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the inquiry was created"
+        }
+      },
+      "required": ["customerName", "phone", "notes", "items", "estimatedTotal", "status", "createdAt"]
+    },
+    "FunctionBooking": {
+      "title": "FunctionBooking",
+      "description": "A function room and catering reservation request submitted for Life Café.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Full name of the organizer"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Organizer contact email"
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "description": "Organizer phone or WhatsApp number"
+        },
+        "eventDate": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 30,
+          "description": "Requested date for the function (YYYY-MM-DD)"
+        },
+        "eventTime": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 20,
+          "description": "Requested start time"
+        },
+        "guests": {
+          "type": "number",
+          "description": "Estimated number of guests (2 to 60)"
+        },
+        "eventType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Type of gathering or event"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1500,
+          "description": "Dietary or setup notes"
+        },
+        "selectedPlatters": {
+          "type": "array",
+          "description": "IDs of selected catering packages (max 20)"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "confirmed", "cancelled"],
+          "description": "Booking review status"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the booking was created"
+        }
+      },
+      "required": ["name", "email", "phone", "eventDate", "eventTime", "guests", "eventType", "notes", "selectedPlatters", "status", "createdAt"]
+    },
+    "EventRsvp": {
+      "title": "EventRsvp",
+      "description": "A community event RSVP submitted on the Life Café events page.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifier of the community event"
+        },
+        "eventTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150,
+          "description": "Title of the event"
+        },
+        "eventDate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Schedule day or date of the event"
+        },
+        "eventTime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Schedule time of the event"
+        },
+        "attendeeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Full name of the attendee"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the RSVP was created"
+        }
+      },
+      "required": ["eventId", "eventTitle", "eventDate", "eventTime", "attendeeName", "createdAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "A general enquiry or message submitted from the Contact Life Café page.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Sender full name"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Sender email address"
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Message subject category"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000,
+          "description": "Message body"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unread", "read", "replied"],
+          "description": "Inbox triage status"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the message was created"
+        }
+      },
+      "required": ["name", "email", "subject", "message", "status", "createdAt"]
+    },
+    "ReelComment": {
+      "title": "ReelComment",
+      "description": "A guest comment left on a Life Café reel item.",
+      "type": "object",
+      "properties": {
+        "reelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifier of the reel item"
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name of the guest"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Comment message"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the comment was posted"
+        }
+      },
+      "required": ["reelId", "author", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/menuInquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/MenuInquiry" },
+      "description": "Pre-order and menu inquiry submissions from guests"
+    },
+    "/functionBookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/FunctionBooking" },
+      "description": "Function room and catering platter booking requests"
+    },
+    "/eventRsvps/{rsvpId}": {
+      "schema": { "$ref": "#/entities/EventRsvp" },
+      "description": "Community event RSVP submissions"
+    },
+    "/contactMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Contact form messages from website visitors"
+    },
+    "/reelComments/{commentId}": {
+      "schema": { "$ref": "#/entities/ReelComment" },
+      "description": "Guest comments on Life Café reel feed items"
+    }
+  }
+}

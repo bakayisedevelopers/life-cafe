@@ -1,0 +1,1421 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Coffee,
+  Copy,
+  Heart,
+  HelpCircle,
+  Menu as MenuIcon,
+  MessageCircle,
+  Pause,
+  Play,
+  Send,
+  Share2,
+  ShoppingBag,
+  Volume2,
+  VolumeX,
+  Wifi,
+  X,
+} from 'lucide-react';
+import { LifeCafeLogo } from './Logo';
+import { BRAND_PROFILE } from '../data/cafeData';
+import {
+  CATERING_REEL_ITEMS,
+  REEL_FEED_ITEMS,
+  ReelCommentSeed,
+  ReelFeedItem,
+  VENUE_REEL_ITEMS,
+} from '../data/reelData';
+import {
+  loadReelComments,
+  submitContactMessage,
+  submitFunctionBooking,
+  submitReelComment,
+} from '../firebase';
+
+interface ReelHomeProps {
+  mode?: 'home' | 'venue' | 'catering';
+  onNavigate: (tab: string) => void;
+  onAddToBasket: (
+    item: { id: string; name: string; price: number },
+    quantity?: number,
+    option?: string
+  ) => void;
+  basketCount: number;
+  onOpenBasket: () => void;
+}
+
+const WhatsAppIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.8 14.07c-.24.68-1.41 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.17-4.94-4.36-.14-.19-1.18-1.57-1.18-3s.75-2.13 1.01-2.42c.27-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.15.07.15.12.32.02.51-.1.19-.15.32-.3.49-.15.17-.31.38-.44.51-.14.14-.29.3-.13.59.17.29.74 1.22 1.59 1.98 1.09.97 2.01 1.27 2.3 1.42.29.15.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.15.27.1 1.69.8 1.98.94.29.15.48.22.55.34.07.12.07.7-.17 1.38z" />
+  </svg>
+);
+
+export const ReelHome: React.FC<ReelHomeProps> = ({
+  mode = 'home',
+  onNavigate,
+  onAddToBasket,
+  basketCount,
+  onOpenBasket,
+}) => {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const slideRefs = useRef<Record<string, HTMLElement | null>>({});
+  const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
+  const descRef = useRef<HTMLParagraphElement | null>(null);
+
+  const feedItems = useMemo(() => {
+    if (mode === 'venue') return VENUE_REEL_ITEMS;
+    if (mode === 'catering') return CATERING_REEL_ITEMS;
+    return REEL_FEED_ITEMS;
+  }, [mode]);
+
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [wifiPopoverOpen, setWifiPopoverOpen] = useState(false);
+  const [wifiCopied, setWifiCopied] = useState(false);
+
+  const [selectedChoiceIdx, setSelectedChoiceIdx] = useState<Record<string, number>>({});
+  const [expandedDescIds, setExpandedDescIds] = useState<Record<string, boolean>>({});
+  const [isDescTruncated, setIsDescTruncated] = useState(false);
+  const [likedIds, setLikedIds] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem('life_cafe_reel_likes');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [pausedMap, setPausedMap] = useState<Record<string, boolean>>({});
+  const [isMuted, setIsMuted] = useState(true);
+  const [videoErrorMap, setVideoErrorMap] = useState<Record<string, boolean>>({});
+  const [imgErrorMap, setImgErrorMap] = useState<Record<string, boolean>>({});
+
+  const [shareToast, setShareToast] = useState<string | null>(null);
+  const [orderedToast, setOrderedToast] = useState<{ title: string; price: number } | null>(null);
+
+  const [commentItem, setCommentItem] = useState<ReelFeedItem | null>(null);
+  const [commentsByReel, setCommentsByReel] = useState<Record<string, ReelCommentSeed[]>>(() => {
+    const initial: Record<string, ReelCommentSeed[]> = {};
+    for (const item of [...REEL_FEED_ITEMS, ...VENUE_REEL_ITEMS, ...CATERING_REEL_ITEMS]) {
+      initial[item.id] = item.initialComments;
+    }
+    return initial;
+  });
+  const [commentAuthor, setCommentAuthor] = useState('');
+  const [commentText, setCommentText] = useState('');
+  const [commentSubmitting, setCommentSubmitting] = useState(false);
+  const [commentError, setCommentError] = useState<string | null>(null);
+
+  const [askItem, setAskItem] = useState<ReelFeedItem | null>(null);
+  const [askName, setAskName] = useState('');
+  const [askEmail, setAskEmail] = useState('');
+  const [askQuestion, setAskQuestion] = useState('');
+  const [askSubmitting, setAskSubmitting] = useState(false);
+  const [askSent, setAskSent] = useState(false);
+  const [askError, setAskError] = useState<string | null>(null);
+
+  const [bookingItem, setBookingItem] = useState<ReelFeedItem | null>(null);
+  const [bookingName, setBookingName] = useState('');
+  const [bookingEmail, setBookingEmail] = useState('');
+  const [bookingPhone, setBookingPhone] = useState('');
+  const [bookingDate, setBookingDate] = useState('');
+  const [bookingTime, setBookingTime] = useState('10:00');
+  const [bookingGuests, setBookingGuests] = useState(12);
+  const [bookingNotes, setBookingNotes] = useState('');
+  const [bookingSubmitting, setBookingSubmitting] = useState(false);
+  const [bookingSent, setBookingSent] = useState(false);
+  const [bookingError, setBookingError] = useState<string | null>(null);
+
+  const activeItem = feedItems[activeIndex] || feedItems[0];
+  const whatsappNumber = BRAND_PROFILE.whatsapp.replace('(0)', '').replace(/[^0-9]/g, '');
+
+  const primaryNavItems = [
+    { id: 'home', label: 'Home Reel' },
+    { id: 'menu', label: 'Our Menu' },
+    { id: 'drinks', label: 'Signature Drinks' },
+    { id: 'gallery', label: 'Gallery' },
+    { id: 'about', label: 'About Us' },
+    { id: 'contact', label: 'Contact' },
+  ];
+
+  const otherServicesItems = [
+    { id: 'venue', label: 'Venue', subtitle: 'Private spaces, meetings & gatherings' },
+    { id: 'catering', label: 'Catering', subtitle: 'Gourmet platters & barista coffee bar' },
+  ];
+
+  useEffect(() => {
+    setActiveIndex(0);
+    setMenuOpen(false);
+    setWifiPopoverOpen(false);
+    if (scrollRef.current) {
+      scrollRef.current.scrollTo({ top: 0 });
+    }
+  }, [mode]);
+
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+            const idx = Number(entry.target.getAttribute('data-index'));
+            if (!Number.isNaN(idx)) {
+              setActiveIndex(idx);
+            }
+          }
+        }
+      },
+      { root: container, threshold: 0.6 }
+    );
+
+    feedItems.forEach((item) => {
+      const el = slideRefs.current[item.id];
+      if (el) observer.observe(el);
+    });
+
+    return () => observer.disconnect();
+  }, [feedItems]);
+
+  useEffect(() => {
+    feedItems.forEach((item, idx) => {
+      const video = videoRefs.current[item.id];
+      if (!video) return;
+      if (idx === activeIndex && !pausedMap[item.id]) {
+        video.play().catch(() => {});
+      } else {
+        video.pause();
+      }
+    });
+  }, [activeIndex, pausedMap, feedItems]);
+
+  useEffect(() => {
+    const checkTruncation = () => {
+      const el = descRef.current;
+      if (!el || expandedDescIds[activeItem.id]) return;
+      setIsDescTruncated(el.scrollHeight > el.clientHeight + 1);
+    };
+    const frameId = requestAnimationFrame(checkTruncation);
+    window.addEventListener('resize', checkTruncation);
+    return () => {
+      cancelAnimationFrame(frameId);
+      window.removeEventListener('resize', checkTruncation);
+    };
+  }, [activeItem.id, activeItem.description, expandedDescIds, mode]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (menuOpen || commentItem || askItem || bookingItem || wifiPopoverOpen) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        scrollToIndex(Math.min(feedItems.length - 1, activeIndex + 1));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        scrollToIndex(Math.max(0, activeIndex - 1));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeIndex, menuOpen, commentItem, askItem, bookingItem, wifiPopoverOpen, feedItems.length]);
+
+  useEffect(() => {
+    if (!commentItem) return;
+    let cancelled = false;
+    loadReelComments(commentItem.id)
+      .then((remote) => {
+        if (cancelled || !remote.length) return;
+        setCommentsByReel((prev) => {
+          const existing = prev[commentItem.id] || commentItem.initialComments;
+          const existingIds = new Set(existing.map((c) => c.id));
+          const merged = [
+            ...remote.filter((r) => !existingIds.has(r.id)),
+            ...existing,
+          ];
+          return { ...prev, [commentItem.id]: merged };
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [commentItem]);
+
+  const scrollToIndex = (index: number) => {
+    const targetItem = feedItems[index];
+    if (!targetItem) return;
+    const el = slideRefs.current[targetItem.id];
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const getComputedPrice = (item: ReelFeedItem) => {
+    const idx = selectedChoiceIdx[item.id] ?? 0;
+    const choice = item.choices?.[idx];
+    return item.price + (choice?.priceDelta || 0);
+  };
+
+  const getSelectedChoiceLabel = (item: ReelFeedItem) => {
+    const idx = selectedChoiceIdx[item.id] ?? 0;
+    return item.choices?.[idx]?.label;
+  };
+
+  const getWhatsAppHref = (item: ReelFeedItem) => {
+    const price = getComputedPrice(item);
+    const choice = getSelectedChoiceLabel(item);
+    const details = choice ? ` (${choice})` : '';
+    const priceText = price > 0 ? ` — R${price}${item.priceUnit ? ` ${item.priceUnit}` : ''}` : '';
+    const msg = `Hi Life Café! I'd like to enquire / book: ${item.title}${details}${priceText}.`;
+    return `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(msg)}`;
+  };
+
+  const handleToggleLike = (id: string) => {
+    setLikedIds((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      try {
+        localStorage.setItem('life_cafe_reel_likes', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const handleShare = async (item: ReelFeedItem) => {
+    const price = getComputedPrice(item);
+    const shareText = `${item.title} (${price > 0 ? `R${price}${item.priceUnit ? ` ${item.priceUnit}` : ''}` : 'Custom'}) at Life Café — ${item.description}`;
+    const shareUrl = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: `Life Café · ${item.title}`,
+          text: shareText,
+          url: shareUrl,
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
+      setShareToast('Link copied to clipboard');
+    } catch {
+      setShareToast('Ready to share: ' + item.title);
+    }
+    setTimeout(() => setShareToast(null), 2400);
+  };
+
+  const openBookingSheet = (item: ReelFeedItem) => {
+    const choice = getSelectedChoiceLabel(item);
+    setBookingItem(item);
+    setBookingSent(false);
+    setBookingError(null);
+    setBookingNotes(choice ? `Selected option: ${choice}` : '');
+  };
+
+  const handleOrder = (item: ReelFeedItem) => {
+    if (mode === 'home' && item.targetTab) {
+      onNavigate(item.targetTab);
+      return;
+    }
+    if (item.kind === 'venue' || item.kind === 'catering') {
+      openBookingSheet(item);
+      return;
+    }
+    const price = getComputedPrice(item);
+    const choiceLabel = getSelectedChoiceLabel(item);
+    onAddToBasket(
+      {
+        id: item.id,
+        name: item.title,
+        price,
+      },
+      1,
+      choiceLabel
+    );
+    setOrderedToast({ title: item.title, price });
+    setTimeout(() => setOrderedToast(null), 3500);
+  };
+
+  const handleToggleVideoPlay = (id: string) => {
+    const video = videoRefs.current[id];
+    if (!video) return;
+    if (video.paused) {
+      video.play().catch(() => {});
+      setPausedMap((prev) => ({ ...prev, [id]: false }));
+    } else {
+      video.pause();
+      setPausedMap((prev) => ({ ...prev, [id]: true }));
+    }
+  };
+
+  const handleCopyWifiPass = async () => {
+    try {
+      await navigator.clipboard.writeText(BRAND_PROFILE.wifiPass);
+      setWifiCopied(true);
+      setTimeout(() => setWifiCopied(false), 2000);
+    } catch {}
+  };
+
+  const handlePostComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!commentItem) return;
+    const author = commentAuthor.trim();
+    const text = commentText.trim();
+    if (!author || !text) {
+      setCommentError('Please enter your name and comment.');
+      return;
+    }
+
+    setCommentError(null);
+    setCommentSubmitting(true);
+    const localId = `local-${Date.now()}`;
+
+    try {
+      const savedId = await submitReelComment({
+        reelId: commentItem.id,
+        author,
+        text,
+      });
+      setCommentsByReel((prev) => ({
+        ...prev,
+        [commentItem.id]: [
+          { id: savedId || localId, author, text, timeLabel: 'Just now' },
+          ...(prev[commentItem.id] || []),
+        ],
+      }));
+      setCommentText('');
+    } catch {
+      setCommentsByReel((prev) => ({
+        ...prev,
+        [commentItem.id]: [
+          { id: localId, author, text, timeLabel: 'Just now' },
+          ...(prev[commentItem.id] || []),
+        ],
+      }));
+      setCommentText('');
+    } finally {
+      setCommentSubmitting(false);
+    }
+  };
+
+  const handleAskSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!askItem) return;
+    setAskError(null);
+    setAskSubmitting(true);
+    try {
+      await submitContactMessage({
+        name: askName,
+        email: askEmail,
+        subject: `Reel Question: ${askItem.title}`,
+        message: askQuestion,
+      });
+      setAskSent(true);
+    } catch (err) {
+      setAskError(
+        err instanceof Error && !err.message.startsWith('{')
+          ? err.message
+          : 'Could not send your question right now. Please try again.'
+      );
+    } finally {
+      setAskSubmitting(false);
+    }
+  };
+
+  const handleBookingSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bookingItem) return;
+    setBookingError(null);
+    setBookingSubmitting(true);
+    try {
+      const choice = getSelectedChoiceLabel(bookingItem);
+      await submitFunctionBooking({
+        name: bookingName,
+        email: bookingEmail,
+        phone: bookingPhone,
+        date: bookingDate,
+        time: bookingTime,
+        guests: bookingGuests,
+        eventType: bookingItem.kind === 'venue' ? `Venue: ${bookingItem.title}` : `Catering: ${bookingItem.title}`,
+        notes: bookingNotes,
+        selectedPlatters: [bookingItem.title, ...(choice ? [choice] : [])],
+      });
+      setBookingSent(true);
+    } catch (err) {
+      setBookingError(
+        err instanceof Error && !err.message.startsWith('{')
+          ? err.message
+          : 'Could not save your booking request right now. Please try again.'
+      );
+    } finally {
+      setBookingSubmitting(false);
+    }
+  };
+
+  const openAskSheet = (item: ReelFeedItem) => {
+    setAskItem(item);
+    setAskSent(false);
+    setAskError(null);
+    setAskQuestion(`Hi Life Café, I have a question about ${item.title}: `);
+  };
+
+  const handleNavJump = (tabId: string) => {
+    setMenuOpen(false);
+    setWifiPopoverOpen(false);
+    onNavigate(tabId);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <div className="relative w-full h-[100dvh] bg-zinc-950 text-white overflow-hidden select-none">
+      {/* Ambient Desktop Backdrop */}
+      <div
+        className="hidden md:block absolute inset-0 bg-cover bg-center opacity-25 blur-3xl scale-110 transition-all duration-500 pointer-events-none"
+        style={{ backgroundImage: `url(${activeItem.image})` }}
+        aria-hidden="true"
+      />
+      <div
+        className="hidden md:block absolute inset-0 bg-gradient-to-b from-black/70 via-black/50 to-black/80 pointer-events-none"
+        aria-hidden="true"
+      />
+
+      {/* TOP BAR OVERLAY: Logo (Left) · Open Free WiFi Badge (Center) · Menu Icon (Right) */}
+      <div className="fixed top-0 inset-x-0 z-40 flex items-center justify-between gap-2 px-3 sm:px-6 pt-3.5 sm:pt-4 pointer-events-none">
+        {/* TOP-LEFT CORNER: Clean Unboxed Life Café Logo */}
+        <button
+          onClick={() => {
+            if (mode !== 'home') {
+              onNavigate('home');
+            } else {
+              scrollToIndex(0);
+            }
+          }}
+          className="pointer-events-auto min-h-[44px] px-1 py-1 flex items-center justify-center transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-white rounded-lg shrink-0"
+          aria-label="Life Café Home Reel"
+        >
+          <LifeCafeLogo size="md" inverted className="h-8 sm:h-9 w-auto drop-shadow-md" />
+        </button>
+
+        {/* TOP-CENTER: Open · Free WiFi Badge */}
+        <button
+          onClick={() => setWifiPopoverOpen((prev) => !prev)}
+          className="pointer-events-auto min-h-[36px] px-3 py-1.5 rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-md border border-white/15 text-[11px] sm:text-xs font-medium text-white flex items-center gap-1.5 shadow-md transition-colors whitespace-nowrap shrink-0"
+          aria-expanded={wifiPopoverOpen}
+          aria-label="Café status: Open now with Free WiFi"
+        >
+          <span className="text-emerald-400 font-bold">Open</span>
+          <span className="text-white/40" aria-hidden="true">·</span>
+          <Wifi className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <span>Free WiFi</span>
+        </button>
+
+        {/* TOP-RIGHT CORNER: Clean Menu Icon */}
+        <button
+          onClick={() => {
+            setWifiPopoverOpen(false);
+            setMenuOpen(!menuOpen);
+          }}
+          className="pointer-events-auto relative min-h-[44px] min-w-[44px] p-2 rounded-full text-white hover:bg-white/15 transition-colors flex items-center justify-center focus-visible:outline-2 focus-visible:outline-white shrink-0"
+          aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+        >
+          {menuOpen ? (
+            <X className="w-7 h-7 drop-shadow" />
+          ) : (
+            <MenuIcon className="w-7 h-7 drop-shadow" />
+          )}
+          {basketCount > 0 && !menuOpen && (
+            <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-black text-[10px] font-bold tabular-nums flex items-center justify-center shadow">
+              {basketCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* Frosted-Glass Wi-Fi & Opening Hours Popover */}
+      {wifiPopoverOpen && (
+        <div
+          className="fixed inset-0 z-35 bg-black/30"
+          onClick={() => setWifiPopoverOpen(false)}
+        >
+          <div
+            className="fixed top-16 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-xs rounded-2xl bg-zinc-950/85 backdrop-blur-xl border border-white/15 p-4 text-white shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400">
+                <Wifi className="w-4 h-4" />
+                <span>Open Now · Free Guest WiFi</span>
+              </div>
+              <button
+                onClick={() => setWifiPopoverOpen(false)}
+                className="p-1 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white"
+                aria-label="Close WiFi info"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5 text-xs">
+              <div className="flex items-center justify-between text-zinc-300">
+                <span>Network</span>
+                <span className="font-mono text-white font-semibold">{BRAND_PROFILE.wifiName}</span>
+              </div>
+              <div className="flex items-center justify-between text-zinc-300">
+                <span>Password</span>
+                <button
+                  onClick={handleCopyWifiPass}
+                  className="inline-flex items-center gap-1.5 font-mono text-amber-400 hover:text-amber-300 font-semibold"
+                >
+                  <span>{BRAND_PROFILE.wifiPass}</span>
+                  {wifiCopied ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-white/10 text-[11px] text-zinc-300 space-y-0.5 font-mono">
+              <p>Mon–Fri: 07:00 – 17:00</p>
+              <p>Sat: 08:00 – 16:00 · Sun: 08:00 – 14:00</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Centered Vertical Reel Stage */}
+      <div className="relative z-10 w-full h-full flex items-center justify-center">
+        <div className="relative w-full h-[100dvh] md:h-[94dvh] md:max-w-[480px] lg:max-w-[520px] md:rounded-3xl md:border md:border-white/15 md:shadow-2xl overflow-hidden bg-black">
+          {/* Scroll-Snap Media Track: ONLY Images & Videos Move on Swipe Up/Down */}
+          <div
+            ref={scrollRef}
+            className="absolute inset-0 w-full h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar"
+          >
+            {feedItems.map((item, idx) => {
+              const isActive = idx === activeIndex;
+              const isVideo =
+                item.mediaType === 'video' && item.videoUrl && !videoErrorMap[item.id];
+
+              return (
+                <article
+                  key={item.id}
+                  ref={(el) => {
+                    slideRefs.current[item.id] = el;
+                  }}
+                  data-index={idx}
+                  className="relative w-full h-[100dvh] md:h-[94dvh] snap-start snap-always shrink-0 overflow-hidden bg-zinc-900"
+                >
+                  {isVideo ? (
+                    <div
+                      className="w-full h-full cursor-pointer"
+                      onClick={() => handleToggleVideoPlay(item.id)}
+                    >
+                      <video
+                        ref={(el) => {
+                          videoRefs.current[item.id] = el;
+                        }}
+                        src={item.videoUrl}
+                        poster={item.image}
+                        playsInline
+                        loop
+                        muted={isMuted}
+                        autoPlay={isActive}
+                        onError={() =>
+                          setVideoErrorMap((prev) => ({ ...prev, [item.id]: true }))
+                        }
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  ) : imgErrorMap[item.id] ? (
+                    <div className="w-full h-full bg-gradient-to-br from-zinc-800 via-zinc-900 to-black flex flex-col items-center justify-center gap-3 p-8 text-center">
+                      <Coffee className="w-12 h-12 text-zinc-400" />
+                      <p className="font-serif text-xl text-zinc-200">{item.title}</p>
+                    </div>
+                  ) : (
+                    <img
+                      src={item.image}
+                      alt={item.title}
+                      referrerPolicy="no-referrer"
+                      onError={() =>
+                        setImgErrorMap((prev) => ({ ...prev, [item.id]: true }))
+                      }
+                      className="w-full h-full object-cover"
+                    />
+                  )}
+                </article>
+              );
+            })}
+          </div>
+
+          {/* Stationary Top & Bottom Contrast Scrims */}
+          <div
+            className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 via-black/25 to-transparent pointer-events-none z-10"
+            aria-hidden="true"
+          />
+          <div
+            className="absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black/95 via-black/65 to-transparent pointer-events-none z-10"
+            aria-hidden="true"
+          />
+
+          {/* Stationary Video Playback / Mute Controls */}
+          {activeItem.mediaType === 'video' &&
+            activeItem.videoUrl &&
+            !videoErrorMap[activeItem.id] && (
+              <div className="absolute top-16 right-4 z-20 flex items-center gap-2">
+                <button
+                  onClick={() => handleToggleVideoPlay(activeItem.id)}
+                  className="min-h-[40px] min-w-[40px] p-2 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition-colors"
+                  aria-label={pausedMap[activeItem.id] ? 'Play video' : 'Pause video'}
+                >
+                  {pausedMap[activeItem.id] ? (
+                    <Play className="w-4 h-4 fill-white" />
+                  ) : (
+                    <Pause className="w-4 h-4" />
+                  )}
+                </button>
+                <button
+                  onClick={() => setIsMuted((m) => !m)}
+                  className="min-h-[40px] min-w-[40px] p-2 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition-colors"
+                  aria-label={isMuted ? 'Unmute video' : 'Mute video'}
+                >
+                  {isMuted ? (
+                    <VolumeX className="w-4 h-4" />
+                  ) : (
+                    <Volume2 className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            )}
+
+          {/* Stationary Bottom UI Layer (Left Info Stack + Right Vertical Icon Rail + Footer Links) */}
+          {(() => {
+            const computedPrice = getComputedPrice(activeItem);
+            const isLiked = !!likedIds[activeItem.id];
+            const likeCount = activeItem.initialLikes + (isLiked ? 1 : 0);
+            const commentCount = (
+              commentsByReel[activeItem.id] || activeItem.initialComments
+            ).length;
+
+            return (
+              <div className="absolute inset-x-0 bottom-0 z-20 px-4 sm:px-5 pb-4 pt-6 flex flex-col gap-3 pointer-events-none">
+                <div className="flex items-end justify-between gap-3">
+                  {/* Bottom-Left Column: Category, Name, Price, Description, Choices, CTA */}
+                  <div className="flex-1 min-w-0 space-y-2 pointer-events-auto">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-400">
+                      <span>{activeItem.categoryLabel}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums text-zinc-300">
+                        {activeIndex + 1} / {feedItems.length}
+                      </span>
+                    </div>
+
+                    <h1 className="font-serif text-2xl sm:text-[28px] font-bold text-white leading-tight [text-wrap:balance]">
+                      {activeItem.title}
+                    </h1>
+
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="font-mono text-lg sm:text-xl font-bold text-amber-400 tabular-nums">
+                        {computedPrice > 0 ? `R${computedPrice}` : 'Custom Quote'}
+                      </span>
+                      {activeItem.priceUnit && (
+                        <span className="text-xs text-zinc-300 font-sans">
+                          {activeItem.priceUnit}
+                        </span>
+                      )}
+                    </div>
+
+                    {(() => {
+                      const isExpanded = !!expandedDescIds[activeItem.id];
+                      const canToggle = isDescTruncated || isExpanded;
+                      return (
+                        <button
+                          type="button"
+                          disabled={!canToggle}
+                          aria-expanded={canToggle ? isExpanded : undefined}
+                          onClick={() => {
+                            if (!canToggle) return;
+                            setExpandedDescIds((prev) => ({
+                              ...prev,
+                              [activeItem.id]: !prev[activeItem.id],
+                            }));
+                          }}
+                          className={`w-full text-left block transition-all ${
+                            canToggle ? 'cursor-pointer' : 'cursor-default'
+                          }`}
+                        >
+                          <p
+                            ref={descRef}
+                            className={`text-xs sm:text-sm text-zinc-200 leading-relaxed font-sans drop-shadow-sm ${
+                              isExpanded ? 'max-h-36 overflow-y-auto no-scrollbar' : 'line-clamp-2'
+                            }`}
+                          >
+                            {activeItem.description}
+                          </p>
+                          {canToggle && (
+                            <span className="inline-block mt-0.5 text-[11px] font-semibold text-amber-400">
+                              {isExpanded ? 'less' : '... more'}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })()}
+
+                    {activeItem.choices && activeItem.choices.length > 0 && (
+                      <div
+                        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5"
+                        role="group"
+                        aria-label="Options"
+                      >
+                        {activeItem.choices.map((choice, cIdx) => {
+                          const activeChoice =
+                            (selectedChoiceIdx[activeItem.id] ?? 0) === cIdx;
+                          return (
+                            <button
+                              key={choice.label}
+                              onClick={() =>
+                                setSelectedChoiceIdx((prev) => ({
+                                  ...prev,
+                                  [activeItem.id]: cIdx,
+                                }))
+                              }
+                              className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors border ${
+                                activeChoice
+                                  ? 'bg-white text-black border-white'
+                                  : 'bg-black/45 text-zinc-200 border-white/25 hover:bg-black/70'
+                              }`}
+                            >
+                              {choice.label}
+                              {choice.priceDelta > 0
+                                ? ` +R${choice.priceDelta}`
+                                : ''}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="pt-1">
+                      <button
+                        onClick={() => handleOrder(activeItem)}
+                        className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-black font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg transition-transform active:scale-[0.98]"
+                      >
+                        {activeItem.kind === 'venue' ? (
+                          <Calendar className="w-4 h-4 shrink-0" />
+                        ) : (
+                          <ShoppingBag className="w-4 h-4 shrink-0" />
+                        )}
+                        <span className="whitespace-nowrap">
+                          {activeItem.orderLabel}
+                          {computedPrice > 0 && !(mode === 'home' && activeItem.targetTab)
+                            ? ` · R${computedPrice}`
+                            : ''}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Right Vertical Action Rail: Like, Share, Comment, Ask, WhatsApp */}
+                  <div className="shrink-0 flex flex-col items-center gap-2.5 pb-1 pointer-events-auto">
+                    <button
+                      onClick={() => handleToggleLike(activeItem.id)}
+                      className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center gap-0.5 text-white hover:scale-105 transition-transform"
+                      aria-label={`Like ${activeItem.title}`}
+                      aria-pressed={isLiked}
+                    >
+                      <Heart
+                        className={`w-6 h-6 drop-shadow ${
+                          isLiked ? 'fill-amber-400 text-amber-400' : 'text-white'
+                        }`}
+                      />
+                      <span className="text-[11px] font-mono tabular-nums text-white drop-shadow">
+                        {likeCount}
+                      </span>
+                    </button>
+
+                    <button
+                      onClick={() => handleShare(activeItem)}
+                      className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center gap-0.5 text-white hover:scale-105 transition-transform"
+                      aria-label={`Share ${activeItem.title}`}
+                    >
+                      <Share2 className="w-6 h-6 drop-shadow" />
+                      <span className="text-[11px] font-sans text-zinc-200 drop-shadow">
+                        Share
+                      </span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        setCommentItem(activeItem);
+                        setCommentError(null);
+                      }}
+                      className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center gap-0.5 text-white hover:scale-105 transition-transform"
+                      aria-label={`Comment on ${activeItem.title}`}
+                    >
+                      <MessageCircle className="w-6 h-6 drop-shadow" />
+                      <span className="text-[11px] font-mono tabular-nums text-white drop-shadow">
+                        {commentCount}
+                      </span>
+                    </button>
+
+                    <button
+                      onClick={() => openAskSheet(activeItem)}
+                      className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center gap-0.5 text-white hover:scale-105 transition-transform"
+                      aria-label={`Ask about ${activeItem.title}`}
+                    >
+                      <HelpCircle className="w-6 h-6 drop-shadow" />
+                      <span className="text-[11px] font-sans text-zinc-200 drop-shadow">
+                        Ask
+                      </span>
+                    </button>
+
+                    <a
+                      href={getWhatsAppHref(activeItem)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center gap-0.5 text-white hover:text-emerald-400 hover:scale-105 transition-all"
+                      aria-label={`WhatsApp Life Café about ${activeItem.title}`}
+                    >
+                      <WhatsAppIcon className="w-6 h-6 drop-shadow" />
+                      <span className="text-[10px] font-sans text-zinc-200 drop-shadow">
+                        WhatsApp
+                      </span>
+                    </a>
+                  </div>
+                </div>
+
+                {/* Subtle Bottom Footer Links (No Inquiry link per user preference) */}
+                <div className="flex items-center justify-center gap-3 text-xs text-zinc-300 pt-0.5 pointer-events-auto">
+                  {mode !== 'home' && (
+                    <>
+                      <button
+                        onClick={() => handleNavJump('home')}
+                        className="hover:text-white transition-colors"
+                      >
+                        Home Reel
+                      </button>
+                      <span aria-hidden="true">·</span>
+                    </>
+                  )}
+                  <button
+                    onClick={() => handleNavJump('about')}
+                    className="hover:text-white transition-colors"
+                  >
+                    About
+                  </button>
+                  <span aria-hidden="true">·</span>
+                  {mode === 'venue' && (
+                    <>
+                      <button
+                        onClick={() => handleNavJump('catering')}
+                        className="hover:text-white transition-colors"
+                      >
+                        Catering
+                      </button>
+                      <span aria-hidden="true">·</span>
+                    </>
+                  )}
+                  {mode === 'catering' && (
+                    <>
+                      <button
+                        onClick={() => handleNavJump('venue')}
+                        className="hover:text-white transition-colors"
+                      >
+                        Venue
+                      </button>
+                      <span aria-hidden="true">·</span>
+                    </>
+                  )}
+                  <button
+                    onClick={() => handleNavJump('menu')}
+                    className="hover:text-white transition-colors"
+                  >
+                    Full Menu
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+
+        {/* Desktop Up / Down Reel Controls */}
+        <div className="hidden md:flex flex-col items-center gap-3 ml-5">
+          <button
+            onClick={() => scrollToIndex(Math.max(0, activeIndex - 1))}
+            disabled={activeIndex === 0}
+            className="min-h-[44px] min-w-[44px] p-2.5 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30 border border-white/15 text-white flex items-center justify-center transition-colors"
+            aria-label="Previous reel item"
+          >
+            <ChevronUp className="w-5 h-5" />
+          </button>
+
+          <div className="flex flex-col items-center gap-2 py-2">
+            {feedItems.map((item, idx) => (
+              <button
+                key={item.id}
+                onClick={() => scrollToIndex(idx)}
+                className={`w-2 rounded-full transition-all ${
+                  idx === activeIndex
+                    ? 'h-6 bg-white'
+                    : 'h-2 bg-white/35 hover:bg-white/60'
+                }`}
+                aria-label={`Jump to ${item.title}`}
+              />
+            ))}
+          </div>
+
+          <button
+            onClick={() =>
+              scrollToIndex(Math.min(feedItems.length - 1, activeIndex + 1))
+            }
+            disabled={activeIndex === feedItems.length - 1}
+            className="min-h-[44px] min-w-[44px] p-2.5 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30 border border-white/15 text-white flex items-center justify-center transition-colors"
+            aria-label="Next reel item"
+          >
+            <ChevronDown className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Share Toast */}
+      {shareToast && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-white text-black text-xs font-bold shadow-xl flex items-center gap-2">
+          <Check className="w-4 h-4 text-emerald-600" />
+          <span>{shareToast}</span>
+        </div>
+      )}
+
+      {/* Order Added Toast */}
+      {orderedToast && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-white text-black text-xs font-bold shadow-2xl flex items-center gap-3">
+          <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span className="whitespace-nowrap">
+            Added {orderedToast.title} (R{orderedToast.price})
+          </span>
+          <button
+            onClick={() => {
+              setOrderedToast(null);
+              onOpenBasket();
+            }}
+            className="px-2.5 py-1 rounded-lg bg-black text-white text-[11px] font-bold whitespace-nowrap"
+          >
+            View List ({basketCount})
+          </button>
+        </div>
+      )}
+
+      {/* Modern Transparent Frosted-Glass Menu Overlay */}
+      {menuOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/55 backdrop-blur-2xl flex flex-col justify-center items-center p-4 sm:p-6 pt-16"
+          onClick={() => setMenuOpen(false)}
+        >
+          <div
+            className="w-full max-w-md mx-auto rounded-3xl bg-white/10 backdrop-blur-xl border border-white/15 shadow-2xl p-6 sm:p-7 text-white max-h-[82dvh] overflow-y-auto no-scrollbar space-y-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <p className="text-[11px] font-mono text-zinc-300 uppercase tracking-[0.2em] font-semibold">
+                Explore Life Café
+              </p>
+              <span className="text-[11px] font-mono text-amber-400">Pretoria</span>
+            </div>
+
+            <nav className="flex flex-col space-y-1.5" aria-label="Main navigation">
+              {primaryNavItems.map((nav) => {
+                const isActive = mode === nav.id;
+                return (
+                  <button
+                    key={nav.id}
+                    onClick={() => handleNavJump(nav.id)}
+                    className={`w-full flex items-center justify-between px-4 py-2.5 rounded-2xl text-left transition-all ${
+                      isActive
+                        ? 'bg-white/15 border border-white/20 text-white font-bold'
+                        : 'text-zinc-200 hover:bg-white/10 hover:text-white border border-transparent'
+                    }`}
+                  >
+                    <span className="font-serif text-xl sm:text-2xl tracking-tight">
+                      {nav.label}
+                    </span>
+                    {isActive && (
+                      <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="pt-4 border-t border-white/15 space-y-2.5">
+              <p className="px-1 text-[11px] font-mono text-amber-400 uppercase tracking-[0.2em] font-semibold">
+                Other Services
+              </p>
+              <div className="flex flex-col space-y-2">
+                {otherServicesItems.map((service) => {
+                  const isActive = mode === service.id;
+                  return (
+                    <button
+                      key={service.id}
+                      onClick={() => handleNavJump(service.id)}
+                      className={`w-full px-4 py-3 rounded-2xl text-left transition-all flex items-center justify-between gap-3 border ${
+                        isActive
+                          ? 'bg-white/15 border-white/25 text-white'
+                          : 'bg-white/8 hover:bg-white/15 border-white/10 text-zinc-100'
+                      }`}
+                    >
+                      <div>
+                        <p className="font-serif text-lg sm:text-xl text-white leading-tight">
+                          {service.label}
+                        </p>
+                        <p className="text-[11px] text-zinc-300 mt-0.5">
+                          {service.subtitle}
+                        </p>
+                      </div>
+                      {isActive && (
+                        <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-white/15 flex flex-col items-center gap-3">
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenBasket();
+                }}
+                className="w-full min-h-[46px] px-5 py-2.5 rounded-2xl bg-white hover:bg-zinc-200 text-black text-sm font-extrabold flex items-center justify-center gap-2 shadow-lg transition-colors"
+              >
+                <ShoppingBag className="w-4 h-4" />
+                Open Inquiry List ({basketCount})
+              </button>
+              <p className="text-[11px] text-zinc-300 font-mono text-center">
+                {BRAND_PROFILE.phone} · {BRAND_PROFILE.location}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Venue / Catering Booking Sheet */}
+      {bookingItem && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          onClick={() => setBookingItem(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white text-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 max-h-[88dvh] overflow-y-auto shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 bg-zinc-300 rounded-full mx-auto mb-3 sm:hidden" />
+            <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
+              <div>
+                <h3 className="font-serif text-lg font-bold text-zinc-900">
+                  {bookingItem.kind === 'venue' ? 'Reserve Venue Space' : 'Book Catering Package'}
+                </h3>
+                <p className="text-xs text-zinc-600 font-medium">
+                  {bookingItem.title}
+                  {getComputedPrice(bookingItem) > 0
+                    ? ` · R${getComputedPrice(bookingItem)} ${bookingItem.priceUnit || ''}`
+                    : ''}
+                </p>
+              </div>
+              <button
+                onClick={() => setBookingItem(null)}
+                className="min-h-[40px] min-w-[40px] p-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 flex items-center justify-center"
+                aria-label="Close booking form"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {bookingSent ? (
+              <div className="py-8 text-center space-y-3">
+                <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+                  <Check className="w-6 h-6" />
+                </div>
+                <h4 className="text-base font-bold text-zinc-900">Booking Request Received!</h4>
+                <p className="text-xs text-zinc-600 leading-relaxed">
+                  Thank you, {bookingName}. Our hospitality manager will confirm availability for {bookingDate} at {bookingTime} shortly.
+                </p>
+                <button
+                  onClick={() => setBookingItem(null)}
+                  className="px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold"
+                >
+                  Back to Reel
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleBookingSubmit} className="pt-4 space-y-3">
+                <input
+                  type="text"
+                  required
+                  placeholder="Your Full Name *"
+                  value={bookingName}
+                  onChange={(e) => setBookingName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-zinc-900"
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="email"
+                    required
+                    placeholder="Email Address *"
+                    value={bookingEmail}
+                    onChange={(e) => setBookingEmail(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-zinc-900"
+                  />
+                  <input
+                    type="tel"
+                    required
+                    placeholder="Phone / WhatsApp *"
+                    value={bookingPhone}
+                    onChange={(e) => setBookingPhone(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-zinc-900"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">
+                      Preferred Date *
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={bookingDate}
+                      onChange={(e) => setBookingDate(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-100 border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-zinc-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-zinc-700 mb-1">
+                      Start Time
+                    </label>
+                    <input
+                      type="time"
+                      value={bookingTime}
+                      onChange={(e) => setBookingTime(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-100 border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-zinc-900"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <div className="flex justify-between text-[11px] font-bold text-zinc-700 mb-1">
+                    <span>Estimated Guests</span>
+                    <span className="font-mono tabular-nums">{bookingGuests} guests</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="2"
+                    max="60"
+                    value={bookingGuests}
+                    onChange={(e) => setBookingGuests(parseInt(e.target.value, 10))}
+                    className="w-full accent-black"
+                  />
+                </div>
+                <textarea
+                  rows={2}
+                  placeholder="Dietary needs, seating layout, or coffee notes..."
+                  value={bookingNotes}
+                  onChange={(e) => setBookingNotes(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-zinc-900"
+                />
+                {bookingError && (
+                  <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                    {bookingError}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={bookingSubmitting}
+                  className="w-full min-h-[44px] py-3 rounded-xl bg-black text-white text-xs font-bold hover:bg-zinc-800 disabled:opacity-60 flex items-center justify-center gap-2"
+                >
+                  <Send className="w-4 h-4" />
+                  {bookingSubmitting ? 'Submitting...' : 'Confirm Booking Request'}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Comment Bottom Sheet */}
+      {commentItem && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          onClick={() => setCommentItem(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white text-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 max-h-[80dvh] flex flex-col shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 bg-zinc-300 rounded-full mx-auto mb-3 sm:hidden" />
+            <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
+              <div>
+                <h3 className="font-serif text-lg font-bold text-zinc-900">
+                  Comments · {commentItem.title}
+                </h3>
+                <p className="text-xs text-zinc-500">
+                  {(commentsByReel[commentItem.id] || []).length} comment(s)
+                </p>
+              </div>
+              <button
+                onClick={() => setCommentItem(null)}
+                className="min-h-[40px] min-w-[40px] p-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 flex items-center justify-center"
+                aria-label="Close comments"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto py-4 space-y-3">
+              {(commentsByReel[commentItem.id] || []).map((c) => (
+                <div
+                  key={c.id}
+                  className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-zinc-900">{c.author}</span>
+                    <span className="text-zinc-500">{c.timeLabel}</span>
+                  </div>
+                  <p className="text-xs text-zinc-700 leading-relaxed">{c.text}</p>
+                </div>
+              ))}
+            </div>
+
+            <form
+              onSubmit={handlePostComment}
+              className="pt-3 border-t border-zinc-200 space-y-2"
+            >
+              <input
+                type="text"
+                required
+                placeholder="Your name *"
+                value={commentAuthor}
+                onChange={(e) => setCommentAuthor(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-zinc-100 border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-zinc-900"
+              />
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  required
+                  placeholder="Write a comment..."
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  className="flex-1 px-3 py-2 rounded-xl bg-zinc-100 border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-zinc-900"
+                />
+                <button
+                  type="submit"
+                  disabled={commentSubmitting}
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-zinc-800 disabled:opacity-60 flex items-center gap-1.5"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  Post
+                </button>
+              </div>
+              {commentError && (
+                <p className="text-xs text-red-600">{commentError}</p>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Ask Life Café Bottom Sheet */}
+      {askItem && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          onClick={() => setAskItem(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white text-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 bg-zinc-300 rounded-full mx-auto mb-3 sm:hidden" />
+            <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
+              <div>
+                <h3 className="font-serif text-lg font-bold text-zinc-900">
+                  Ask About {askItem.title}
+                </h3>
+                <p className="text-xs text-zinc-500">
+                  Questions go straight to our Life Café team
+                </p>
+              </div>
+              <button
+                onClick={() => setAskItem(null)}
+                className="min-h-[40px] min-w-[40px] p-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 flex items-center justify-center"
+                aria-label="Close question form"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {askSent ? (
+              <div className="py-8 text-center space-y-3">
+                <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+                  <Check className="w-6 h-6" />
+                </div>
+                <h4 className="text-base font-bold text-zinc-900">Question Sent!</h4>
+                <p className="text-xs text-zinc-600">
+                  Thank you, {askName}. Our team will get back to you at {askEmail}.
+                </p>
+                <button
+                  onClick={() => setAskItem(null)}
+                  className="px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold"
+                >
+                  Back to Reel
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleAskSubmit} className="pt-4 space-y-3">
+                <input
+                  type="text"
+                  required
+                  placeholder="Your Name *"
+                  value={askName}
+                  onChange={(e) => setAskName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-zinc-900"
+                />
+                <input
+                  type="email"
+                  required
+                  placeholder="Your Email *"
+                  value={askEmail}
+                  onChange={(e) => setAskEmail(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-zinc-900"
+                />
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="Ask about ingredients, allergens, group bookings..."
+                  value={askQuestion}
+                  onChange={(e) => setAskQuestion(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-zinc-900"
+                />
+                {askError && (
+                  <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                    {askError}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={askSubmitting}
+                  className="w-full min-h-[44px] py-3 rounded-xl bg-black text-white text-xs font-bold hover:bg-zinc-800 disabled:opacity-60 flex items-center justify-center gap-2"
+                >
+                  <Send className="w-4 h-4" />
+                  {askSubmitting ? 'Sending...' : 'Send Question'}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

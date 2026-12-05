@@ -3,20 +3,43 @@ import { Calendar, Clock, MapPin, Users, CheckCircle2, ChevronRight, Sparkles } 
 import { COMMUNITY_EVENTS } from '../data/cafeData';
 import { CommunityEvent } from '../types';
 import { ZebraHeaderBorder, ZebraDivider } from './ZebraBorder';
+import { submitEventRsvp } from '../firebase';
 
 export const EventsSection: React.FC = () => {
   const [selectedEvent, setSelectedEvent] = useState<CommunityEvent | null>(null);
   const [rsvpName, setRsvpName] = useState('');
   const [rsvpSuccess, setRsvpSuccess] = useState(false);
+  const [rsvpSubmitting, setRsvpSubmitting] = useState(false);
+  const [rsvpError, setRsvpError] = useState<string | null>(null);
 
-  const handleRsvpSubmit = (e: React.FormEvent) => {
+  const handleRsvpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setRsvpSuccess(true);
-    setTimeout(() => {
-      setRsvpSuccess(false);
-      setSelectedEvent(null);
-      setRsvpName('');
-    }, 2000);
+    if (!selectedEvent) return;
+    setRsvpError(null);
+    setRsvpSubmitting(true);
+    try {
+      await submitEventRsvp({
+        eventId: selectedEvent.id,
+        eventTitle: selectedEvent.title,
+        eventDate: selectedEvent.date,
+        eventTime: selectedEvent.time,
+        attendeeName: rsvpName,
+      });
+      setRsvpSuccess(true);
+      setTimeout(() => {
+        setRsvpSuccess(false);
+        setSelectedEvent(null);
+        setRsvpName('');
+      }, 2000);
+    } catch (err) {
+      setRsvpError(
+        err instanceof Error && !err.message.startsWith('{')
+          ? err.message
+          : 'Could not save your RSVP right now. Please try again.'
+      );
+    } finally {
+      setRsvpSubmitting(false);
+    }
   };
 
   return (
@@ -129,19 +152,29 @@ export const EventsSection: React.FC = () => {
                   />
                 </div>
 
+                {rsvpError && (
+                  <p className="text-xs text-red-600 font-medium bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                    {rsvpError}
+                  </p>
+                )}
+
                 <div className="flex gap-2 justify-end pt-2">
                   <button
                     type="button"
-                    onClick={() => setSelectedEvent(null)}
+                    onClick={() => {
+                      setSelectedEvent(null);
+                      setRsvpError(null);
+                    }}
                     className="px-4 py-2 rounded-xl bg-zinc-100 text-zinc-700 text-xs font-bold border border-zinc-200"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 rounded-xl bg-black text-white font-extrabold text-xs hover:bg-zinc-800"
+                    disabled={rsvpSubmitting}
+                    className="px-5 py-2 rounded-xl bg-black text-white font-extrabold text-xs hover:bg-zinc-800 disabled:opacity-60"
                   >
-                    Confirm RSVP
+                    {rsvpSubmitting ? 'Saving...' : 'Confirm RSVP'}
                   </button>
                 </div>
               </form>
