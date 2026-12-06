@@ -1,5 +1,17 @@
 {
   "projects": {
     "default": "life-cafe-life"
+  },
+  "targets": {
+    "life-cafe-life": {
+      "hosting": {
+        "main": [
+          "life-cafe-life"
+        ],
+        "admin": [
+          "life-cafe-life-admin"
+        ]
+      }
+    }
   }
 }

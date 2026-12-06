@@ -1,0 +1,129 @@
+export type MenuCategory =
+  | 'breakfast'
+  | 'lunch'
+  | 'tramezzini'
+  | 'burgers'
+  | 'french_toast_omelette'
+  | 'snacks_sides';
+
+export interface MenuItemRecord {
+  id: string;
+  name: string;
+  category: MenuCategory;
+  price: number;
+  description: string;
+  imageUrl: string;
+  isPopular: boolean;
+  isSignature: boolean;
+  isVegetarian: boolean;
+  isSpicy: boolean;
+  isAvailable: boolean;
+  tags: string[];
+  options: string[];
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface CoffeeDrinkRecord {
+  id: string;
+  name: string;
+  price: number;
+  description: string;
+  imageUrl: string;
+  caffeineLevel: 'high' | 'medium' | 'decaf';
+  temp: 'hot' | 'iced' | 'both';
+  isSignature: boolean;
+  isAvailable: boolean;
+  flavorNotes: string[];
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type ServiceType = 'catering' | 'venue' | 'coffee_bar' | 'events';
+
+export interface ServiceCatalogueRecord {
+  id: string;
+  title: string;
+  serviceType: ServiceType;
+  price: number;
+  priceUnit: string;
+  serves: string;
+  description: string;
+  imageUrl: string;
+  highlights: string[];
+  isActive: boolean;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface MenuInquiryRecord {
+  id: string;
+  customerName: string;
+  phone: string;
+  notes: string;
+  items: {
+    id: string;
+    name: string;
+    price: number;
+    quantity: number;
+    specialNotes?: string;
+  }[];
+  estimatedTotal: number;
+  status: 'pending' | 'confirmed' | 'completed' | 'cancelled';
+  createdAt?: unknown;
+}
+
+export interface FunctionBookingRecord {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  eventDate: string;
+  eventTime: string;
+  guests: number;
+  eventType: string;
+  notes: string;
+  selectedPlatters: string[];
+  status: 'pending' | 'confirmed' | 'cancelled';
+  createdAt?: unknown;
+}
+
+export interface ContactMessageRecord {
+  id: string;
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+  status: 'unread' | 'read' | 'replied';
+  createdAt?: unknown;
+}
+
+export interface EventRsvpRecord {
+  id: string;
+  eventId: string;
+  eventTitle: string;
+  eventDate: string;
+  eventTime: string;
+  attendeeName: string;
+  createdAt?: unknown;
+}
+
+export interface AdminUserRecord {
+  id: string;
+  email: string;
+  displayName: string;
+  role: 'owner' | 'admin';
+  createdAt?: unknown;
+}
+
+export interface AdminAccessRequestRecord {
+  id: string;
+  uid: string;
+  email: string;
+  displayName: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt?: unknown;
+}

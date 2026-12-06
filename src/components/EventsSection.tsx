@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar, Clock, MapPin, Users, CheckCircle2, ChevronRight, Sparkles } from 'lucide-react';
 import { COMMUNITY_EVENTS } from '../data/cafeData';
 import { CommunityEvent } from '../types';
 import { ZebraHeaderBorder, ZebraDivider } from './ZebraBorder';
-import { submitEventRsvp } from '../firebase';
+import { fetchLiveServiceCatalogues, LiveServiceCatalogue, submitEventRsvp } from '../firebase';
+import lifeCafeHeroImg from '../assets/images/life_cafe_hero_1785517584856.jpg';
 
 export const EventsSection: React.FC = () => {
   const [selectedEvent, setSelectedEvent] = useState<CommunityEvent | null>(null);
@@ -11,6 +12,40 @@ export const EventsSection: React.FC = () => {
   const [rsvpSuccess, setRsvpSuccess] = useState(false);
   const [rsvpSubmitting, setRsvpSubmitting] = useState(false);
   const [rsvpError, setRsvpError] = useState<string | null>(null);
+  const [liveServices, setLiveServices] = useState<LiveServiceCatalogue[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchLiveServiceCatalogues().then((services) => {
+      if (active && services.length > 0) {
+        setLiveServices(services);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const allEvents: CommunityEvent[] = useMemo(() => {
+    const liveEvents: CommunityEvent[] = liveServices
+      .filter((s) => s.serviceType === 'events')
+      .map((s) => ({
+        id: s.id,
+        title: s.title,
+        date: s.serves || 'Upcoming Date',
+        time: s.price > 0 ? `R${s.price} ${s.priceUnit || ''}`.trim() : s.priceUnit || 'Open Gathering',
+        category: 'Social',
+        description: s.description,
+        location: s.highlights[0] || 'Life Café Main Atrium',
+        image: s.imageUrl || lifeCafeHeroImg,
+      }));
+    if (liveEvents.length === 0) return COMMUNITY_EVENTS;
+    const seenTitles = new Set(liveEvents.map((e) => e.title.trim().toLowerCase()));
+    return [
+      ...liveEvents,
+      ...COMMUNITY_EVENTS.filter((e) => !seenTitles.has(e.title.trim().toLowerCase())),
+    ];
+  }, [liveServices]);
 
   const handleRsvpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,7 +104,7 @@ export const EventsSection: React.FC = () => {
 
         {/* Events List */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
-          {COMMUNITY_EVENTS.map((evt) => (
+          {allEvents.map((evt) => (
             <div
               key={evt.id}
               className="rounded-2xl bg-white border border-zinc-200 hover:border-zinc-400 p-6 transition-all hover:-translate-y-1 shadow-sm flex flex-col justify-between"

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { 
   Calendar, 
   Users, 
@@ -14,7 +14,8 @@ import {
 import { CATERING_PACKAGES } from '../data/menuData';
 import { BRAND_PROFILE } from '../data/cafeData';
 import { ZebraHeaderBorder, ZebraDivider } from './ZebraBorder';
-import { submitFunctionBooking } from '../firebase';
+import { fetchLiveServiceCatalogues, LiveServiceCatalogue, submitFunctionBooking } from '../firebase';
+import { CateringOption } from '../types';
 
 export const FunctionsAndCatering: React.FC = () => {
   const [formData, setFormData] = useState({
@@ -32,6 +33,38 @@ export const FunctionsAndCatering: React.FC = () => {
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [liveServices, setLiveServices] = useState<LiveServiceCatalogue[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchLiveServiceCatalogues().then((services) => {
+      if (active && services.length > 0) {
+        setLiveServices(services);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const allCateringPackages: CateringOption[] = useMemo(() => {
+    const liveCatering: CateringOption[] = liveServices
+      .filter((s) => s.serviceType === 'catering' || s.serviceType === 'coffee_bar')
+      .map((s) => ({
+        id: s.id,
+        name: s.title,
+        serves: s.serves || 'Custom group size',
+        pricePerPerson: s.price,
+        description: s.description,
+        popularItems: s.highlights.length > 0 ? s.highlights : ['Custom Café Service'],
+      }));
+    if (liveCatering.length === 0) return CATERING_PACKAGES;
+    const seenNames = new Set(liveCatering.map((c) => c.name.trim().toLowerCase()));
+    const remainingStatic = CATERING_PACKAGES.filter(
+      (pkg) => !seenNames.has(pkg.name.trim().toLowerCase())
+    );
+    return [...liveCatering, ...remainingStatic];
+  }, [liveServices]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,7 +148,7 @@ export const FunctionsAndCatering: React.FC = () => {
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {CATERING_PACKAGES.map((pkg) => {
+            {allCateringPackages.map((pkg) => {
               const isSelected = formData.selectedPlatters.includes(pkg.id);
               return (
                 <div

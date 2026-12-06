@@ -231,6 +231,253 @@
         }
       },
       "required": ["reelId", "author", "text", "createdAt"]
+    },
+    "MenuItemDoc": {
+      "title": "MenuItemDoc",
+      "description": "A food or café menu item managed by Life Café admins.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150,
+          "description": "Dish or food item name"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["breakfast", "lunch", "tramezzini", "burgers", "french_toast_omelette", "snacks_sides"],
+          "description": "Menu category"
+        },
+        "price": {
+          "type": "number",
+          "description": "Price in ZAR"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Menu item description"
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Optional image URL"
+        },
+        "isPopular": {
+          "type": "boolean"
+        },
+        "isSignature": {
+          "type": "boolean"
+        },
+        "isVegetarian": {
+          "type": "boolean"
+        },
+        "isSpicy": {
+          "type": "boolean"
+        },
+        "isAvailable": {
+          "type": "boolean"
+        },
+        "tags": {
+          "type": "array",
+          "description": "Up to 10 display tags"
+        },
+        "options": {
+          "type": "array",
+          "description": "Up to 15 customization options"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "category", "price", "description", "imageUrl", "isPopular", "isSignature", "isVegetarian", "isSpicy", "isAvailable", "tags", "options", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CoffeeDrinkDoc": {
+      "title": "CoffeeDrinkDoc",
+      "description": "A specialty coffee or drink item managed by Life Café admins.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "price": {
+          "type": "number"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "caffeineLevel": {
+          "type": "string",
+          "enum": ["high", "medium", "decaf"]
+        },
+        "temp": {
+          "type": "string",
+          "enum": ["hot", "iced", "both"]
+        },
+        "isSignature": {
+          "type": "boolean"
+        },
+        "isAvailable": {
+          "type": "boolean"
+        },
+        "flavorNotes": {
+          "type": "array",
+          "description": "Up to 10 flavor tasting notes"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "price", "description", "imageUrl", "caffeineLevel", "temp", "isSignature", "isAvailable", "flavorNotes", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ServiceCatalogueDoc": {
+      "title": "ServiceCatalogueDoc",
+      "description": "A catering package, venue space, barista bar, or hospitality service catalogue entry.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "serviceType": {
+          "type": "string",
+          "enum": ["catering", "venue", "coffee_bar", "events"]
+        },
+        "price": {
+          "type": "number"
+        },
+        "priceUnit": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "serves": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "highlights": {
+          "type": "array",
+          "description": "Up to 15 included items or highlights"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "serviceType", "price", "priceUnit", "serves", "description", "imageUrl", "highlights", "isActive", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Approved administrator profile for the Life Café Admin portal.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "displayName", "role", "createdAt"]
+    },
+    "AdminAccessRequest": {
+      "title": "AdminAccessRequest",
+      "description": "Access request submitted by a verified email account awaiting admin approval.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -253,6 +500,26 @@
     "/reelComments/{commentId}": {
       "schema": { "$ref": "#/entities/ReelComment" },
       "description": "Guest comments on Life Café reel feed items"
+    },
+    "/menuItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItemDoc" },
+      "description": "Managed café menu items displayed on the main site"
+    },
+    "/coffeeDrinks/{drinkId}": {
+      "schema": { "$ref": "#/entities/CoffeeDrinkDoc" },
+      "description": "Managed signature coffee & drink items displayed on the main site"
+    },
+    "/serviceCatalogues/{serviceId}": {
+      "schema": { "$ref": "#/entities/ServiceCatalogueDoc" },
+      "description": "Managed catering, venue, coffee bar, and event service catalogues"
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Approved administrator accounts"
+    },
+    "/adminRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/AdminAccessRequest" },
+      "description": "Pending admin access requests submitted by newly created email accounts"
     }
   }
 }

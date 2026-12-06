@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { 
   Sparkles, 
   Coffee, 
@@ -15,6 +15,7 @@ import { COFFEE_DRINKS } from '../data/menuData';
 import { CoffeeDrink } from '../types';
 import { ZebraHeaderBorder, ZebraDivider } from './ZebraBorder';
 import signatureDirtyChaiImg from '../assets/images/signature_dirty_chai_1785517600656.jpg';
+import { fetchLiveCoffeeDrinks } from '../firebase';
 
 interface DrinksSectionProps {
   onAddToBasket: (drink: CoffeeDrink) => void;
@@ -28,21 +29,43 @@ export const DrinksSection: React.FC<DrinksSectionProps> = ({ onAddToBasket }) =
   const [quizTemp, setQuizTemp] = useState<'hot' | 'iced'>('hot');
   const [quizCaffeine, setQuizCaffeine] = useState<'high' | 'medium' | 'decaf'>('high');
   const [quizMilk, setQuizMilk] = useState<'steamed' | 'spiced' | 'black'>('spiced');
+  const [liveDrinks, setLiveDrinks] = useState<CoffeeDrink[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchLiveCoffeeDrinks().then((drinks) => {
+      if (active && drinks.length > 0) {
+        setLiveDrinks(drinks);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const allDrinks = useMemo(() => {
+    if (liveDrinks.length === 0) return COFFEE_DRINKS;
+    const seenNames = new Set(liveDrinks.map((d) => d.name.trim().toLowerCase()));
+    const remainingStatic = COFFEE_DRINKS.filter(
+      (drink) => !seenNames.has(drink.name.trim().toLowerCase())
+    );
+    return [...liveDrinks, ...remainingStatic];
+  }, [liveDrinks]);
 
   const recommendedDrink = React.useMemo(() => {
     if (quizMilk === 'spiced') {
-      return COFFEE_DRINKS.find(d => d.id === 'dirty-chai') || COFFEE_DRINKS[0];
+      return allDrinks.find(d => d.id === 'dirty-chai' || d.name.toLowerCase().includes('dirty chai')) || allDrinks[0];
     }
     if (quizTemp === 'iced') {
-      return COFFEE_DRINKS.find(d => d.temp === 'iced') || COFFEE_DRINKS[4];
+      return allDrinks.find(d => d.temp === 'iced') || allDrinks[4] || allDrinks[0];
     }
     if (quizCaffeine === 'high') {
-      return COFFEE_DRINKS.find(d => d.id === 'flat-white') || COFFEE_DRINKS[2];
+      return allDrinks.find(d => d.id === 'flat-white' || d.caffeineLevel === 'high') || allDrinks[2] || allDrinks[0];
     }
-    return COFFEE_DRINKS.find(d => d.id === 'cappuccino-superpower') || COFFEE_DRINKS[1];
-  }, [quizTemp, quizCaffeine, quizMilk]);
+    return allDrinks.find(d => d.id === 'cappuccino-superpower') || allDrinks[1] || allDrinks[0];
+  }, [allDrinks, quizTemp, quizCaffeine, quizMilk]);
 
-  const filteredDrinks = COFFEE_DRINKS.filter(d => {
+  const filteredDrinks = allDrinks.filter(d => {
     if (selectedTemp === 'all') return true;
     return d.temp === selectedTemp || d.temp === 'both';
   });

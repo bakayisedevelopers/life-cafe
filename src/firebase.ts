@@ -1,6 +1,6 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAnalytics, isSupported } from 'firebase/analytics';
-import { getAuth } from 'firebase/auth';
+import { getAuth, type Auth } from 'firebase/auth';
 import {
   addDoc,
   collection,
@@ -13,8 +13,9 @@ import {
   query,
   serverTimestamp,
   where,
+  type Firestore,
 } from 'firebase/firestore';
-import { InquiryBasketItem } from './types';
+import { CategoryType, CoffeeDrink, InquiryBasketItem, MenuItem } from './types';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -26,21 +27,49 @@ const firebaseConfig = {
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
 };
 
-export const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app);
-export const auth = getAuth(app);
+const isFirebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 
-if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
-  isSupported()
-    .then((supported) => {
-      if (supported) {
-        getAnalytics(app);
-      }
-    })
-    .catch(() => {
-      // Analytics is optional; ignore if blocked by browser privacy settings
-    });
+let app: FirebaseApp | null = null;
+let db: Firestore | null = null;
+let auth: Auth | null = null;
+
+if (isFirebaseConfigured) {
+  try {
+    app = initializeApp(firebaseConfig);
+    db = getFirestore(app);
+    auth = getAuth(app);
+
+    if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
+      isSupported()
+        .then((supported) => {
+          if (supported && app) {
+            getAnalytics(app);
+          }
+        })
+        .catch(() => {
+          // Analytics is optional; ignore if blocked by browser privacy settings
+        });
+    }
+  } catch (err) {
+    console.warn('[AI Studio] Firebase initialization failed — using in-memory fallback:', err);
+    app = null;
+    db = null;
+    auth = null;
+  }
+} else {
+  console.warn('[AI Studio] Firebase env vars not configured — using in-memory fallback.');
 }
+
+export { app, db, auth };
+
+// In-memory fallback store when Firebase is not configured
+const memoryStore = {
+  menuInquiries: [] as Record<string, unknown>[],
+  functionBookings: [] as Record<string, unknown>[],
+  eventRsvps: [] as Record<string, unknown>[],
+  contactMessages: [] as Record<string, unknown>[],
+  reelComments: new Map<string, ReelCommentRecord[]>(),
+};
 
 export enum OperationType {
   CREATE = 'create',
@@ -76,13 +105,13 @@ export function handleFirestoreError(
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: auth?.currentUser?.uid,
+      email: auth?.currentUser?.email,
+      emailVerified: auth?.currentUser?.emailVerified,
+      isAnonymous: auth?.currentUser?.isAnonymous,
+      tenantId: auth?.currentUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        auth?.currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) || [],
@@ -99,6 +128,7 @@ let connectionTested = false;
 export async function testConnection(): Promise<void> {
   if (connectionTested) return;
   connectionTested = true;
+  if (!db) return;
   const path = 'test/connection';
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
@@ -160,6 +190,21 @@ export async function submitMenuInquiry(input: {
   const estimatedTotal = Math.max(1, Math.min(1000000, Number(input.estimatedTotal) || 0));
   const path = 'menuInquiries';
 
+  if (!db) {
+    const id = `local-inquiry-${Date.now()}`;
+    memoryStore.menuInquiries.push({
+      id,
+      customerName,
+      phone,
+      notes,
+      items,
+      estimatedTotal,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    });
+    return id;
+  }
+
   try {
     const docRef = await addDoc(collection(db, path), {
       customerName,
@@ -207,6 +252,25 @@ export async function submitFunctionBooking(input: {
 
   const path = 'functionBookings';
 
+  if (!db) {
+    const id = `local-booking-${Date.now()}`;
+    memoryStore.functionBookings.push({
+      id,
+      name,
+      email,
+      phone,
+      eventDate,
+      eventTime,
+      guests,
+      eventType,
+      notes,
+      selectedPlatters,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    });
+    return id;
+  }
+
   try {
     const docRef = await addDoc(collection(db, path), {
       name,
@@ -248,6 +312,20 @@ export async function submitEventRsvp(input: {
 
   const path = 'eventRsvps';
 
+  if (!db) {
+    const id = `local-rsvp-${Date.now()}`;
+    memoryStore.eventRsvps.push({
+      id,
+      eventId,
+      eventTitle,
+      eventDate,
+      eventTime,
+      attendeeName,
+      createdAt: new Date().toISOString(),
+    });
+    return id;
+  }
+
   try {
     const docRef = await addDoc(collection(db, path), {
       eventId,
@@ -280,6 +358,20 @@ export async function submitContactMessage(input: {
 
   const path = 'contactMessages';
 
+  if (!db) {
+    const id = `local-contact-${Date.now()}`;
+    memoryStore.contactMessages.push({
+      id,
+      name,
+      email,
+      subject,
+      message,
+      status: 'unread',
+      createdAt: new Date().toISOString(),
+    });
+    return id;
+  }
+
   try {
     const docRef = await addDoc(collection(db, path), {
       name,
@@ -308,6 +400,10 @@ export async function loadReelComments(reelId: string): Promise<ReelCommentRecor
     ? reelId.trim().slice(0, 100)
     : reelId.trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 100);
   if (!cleanReelId) return [];
+
+  if (!db) {
+    return memoryStore.reelComments.get(cleanReelId) || [];
+  }
 
   const path = 'reelComments';
   try {
@@ -348,6 +444,16 @@ export async function submitReelComment(input: {
   if (!author) throw new Error('Please enter your name.');
   if (!text) throw new Error('Please write a comment.');
 
+  if (!db) {
+    const id = `local-comment-${Date.now()}`;
+    const existing = memoryStore.reelComments.get(cleanReelId) || [];
+    memoryStore.reelComments.set(cleanReelId, [
+      { id, reelId: cleanReelId, author, text, timeLabel: 'Just now' },
+      ...existing,
+    ]);
+    return id;
+  }
+
   const path = 'reelComments';
   try {
     const docRef = await addDoc(collection(db, path), {
@@ -361,3 +467,121 @@ export async function submitReelComment(input: {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
+
+export interface LiveServiceCatalogue {
+  id: string;
+  title: string;
+  serviceType: 'catering' | 'venue' | 'coffee_bar' | 'events';
+  price: number;
+  priceUnit: string;
+  serves: string;
+  description: string;
+  imageUrl: string;
+  highlights: string[];
+}
+
+function getMillis(val: unknown): number {
+  if (val && typeof val === 'object' && 'toMillis' in val && typeof (val as { toMillis?: unknown }).toMillis === 'function') {
+    return (val as { toMillis: () => number }).toMillis();
+  }
+  return 0;
+}
+
+export async function fetchLiveMenuItems(): Promise<MenuItem[]> {
+  if (!db) return [];
+  try {
+    const q = query(
+      collection(db, 'menuItems'),
+      where('isAvailable', '==', true),
+      limit(100)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .sort((a, b) => getMillis(b.data().createdAt) - getMillis(a.data().createdAt))
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          name: String(data.name || ''),
+          category: (data.category as CategoryType) || 'breakfast',
+          price: Number(data.price) || 0,
+          description: String(data.description || ''),
+          image: data.imageUrl ? String(data.imageUrl) : undefined,
+          isPopular: Boolean(data.isPopular),
+          isSignature: Boolean(data.isSignature),
+          isVegetarian: Boolean(data.isVegetarian),
+          isSpicy: Boolean(data.isSpicy),
+          tags: Array.isArray(data.tags) ? data.tags.map(String) : undefined,
+          options: Array.isArray(data.options) && data.options.length > 0
+            ? data.options.map(String)
+            : undefined,
+        };
+      });
+  } catch (err) {
+    console.warn('Could not load live menuItems:', err);
+    return [];
+  }
+}
+
+export async function fetchLiveCoffeeDrinks(): Promise<CoffeeDrink[]> {
+  if (!db) return [];
+  try {
+    const q = query(
+      collection(db, 'coffeeDrinks'),
+      where('isAvailable', '==', true),
+      limit(100)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .sort((a, b) => getMillis(b.data().createdAt) - getMillis(a.data().createdAt))
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          name: String(data.name || ''),
+          price: Number(data.price) || 0,
+          description: String(data.description || ''),
+          image: data.imageUrl ? String(data.imageUrl) : undefined,
+          caffeineLevel: (data.caffeineLevel as CoffeeDrink['caffeineLevel']) || 'medium',
+          temp: (data.temp as CoffeeDrink['temp']) || 'hot',
+          isSignature: Boolean(data.isSignature),
+          flavorNotes: Array.isArray(data.flavorNotes) ? data.flavorNotes.map(String) : [],
+        };
+      });
+  } catch (err) {
+    console.warn('Could not load live coffeeDrinks:', err);
+    return [];
+  }
+}
+
+export async function fetchLiveServiceCatalogues(): Promise<LiveServiceCatalogue[]> {
+  if (!db) return [];
+  try {
+    const q = query(
+      collection(db, 'serviceCatalogues'),
+      where('isActive', '==', true),
+      limit(100)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .sort((a, b) => getMillis(b.data().createdAt) - getMillis(a.data().createdAt))
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          title: String(data.title || ''),
+          serviceType: (data.serviceType as LiveServiceCatalogue['serviceType']) || 'catering',
+          price: Number(data.price) || 0,
+          priceUnit: String(data.priceUnit || ''),
+          serves: String(data.serves || ''),
+          description: String(data.description || ''),
+          imageUrl: String(data.imageUrl || ''),
+          highlights: Array.isArray(data.highlights) ? data.highlights.map(String) : [],
+        };
+      });
+  } catch (err) {
+    console.warn('Could not load live serviceCatalogues:', err);
+    return [];
+  }
+}
+

@@ -30,11 +30,15 @@ import {
   VENUE_REEL_ITEMS,
 } from '../data/reelData';
 import {
+  fetchLiveServiceCatalogues,
+  LiveServiceCatalogue,
   loadReelComments,
   submitContactMessage,
   submitFunctionBooking,
   submitReelComment,
 } from '../firebase';
+import cateringPlatterImg from '../assets/images/reel_catering_platter_1796505830495.jpg';
+import venueMainAtriumImg from '../assets/images/venue_main_atrium_1796508920569.jpg';
 
 interface ReelHomeProps {
   mode?: 'home' | 'venue' | 'catering';
@@ -67,15 +71,86 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   onOpenBasket,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
   const slideRefs = useRef<Record<string, HTMLElement | null>>({});
   const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
   const descRef = useRef<HTMLParagraphElement | null>(null);
+  const suppressClickUntilRef = useRef<number>(0);
+  const snapRestoreTimeoutRef = useRef<number | null>(null);
+
+  const [liveServices, setLiveServices] = useState<LiveServiceCatalogue[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchLiveServiceCatalogues().then((services) => {
+      if (active && services.length > 0) {
+        setLiveServices(services);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const feedItems = useMemo(() => {
-    if (mode === 'venue') return VENUE_REEL_ITEMS;
-    if (mode === 'catering') return CATERING_REEL_ITEMS;
+    if (mode === 'venue') {
+      const liveVenues: ReelFeedItem[] = liveServices
+        .filter((s) => s.serviceType === 'venue' || s.serviceType === 'events')
+        .map((s) => ({
+          id: s.id,
+          kind: 'venue',
+          categoryLabel: s.serviceType === 'events' ? 'Venue · Community Event' : 'Venue · Bookable Space',
+          title: s.title,
+          description: s.description,
+          price: s.price,
+          priceUnit: s.priceUnit || 'custom hire',
+          mediaType: 'image',
+          image: s.imageUrl || venueMainAtriumImg,
+          choices: s.highlights.length > 0
+            ? s.highlights.slice(0, 4).map((h) => ({ label: h, priceDelta: 0 }))
+            : undefined,
+          initialLikes: 42,
+          initialComments: [],
+          orderLabel: 'Reserve Venue Space',
+        }));
+      if (liveVenues.length === 0) return VENUE_REEL_ITEMS;
+      const seen = new Set(liveVenues.map((v) => v.title.trim().toLowerCase()));
+      return [
+        ...liveVenues,
+        ...VENUE_REEL_ITEMS.filter((v) => !seen.has(v.title.trim().toLowerCase())),
+      ];
+    }
+
+    if (mode === 'catering') {
+      const liveCatering: ReelFeedItem[] = liveServices
+        .filter((s) => s.serviceType === 'catering' || s.serviceType === 'coffee_bar')
+        .map((s) => ({
+          id: s.id,
+          kind: 'catering',
+          categoryLabel: s.serviceType === 'coffee_bar' ? 'Catering · Espresso Bar' : 'Catering · Package',
+          title: s.title,
+          description: s.description,
+          price: s.price,
+          priceUnit: s.priceUnit || 'per person',
+          mediaType: 'image',
+          image: s.imageUrl || cateringPlatterImg,
+          choices: s.highlights.length > 0
+            ? s.highlights.slice(0, 4).map((h) => ({ label: h, priceDelta: 0 }))
+            : undefined,
+          initialLikes: 38,
+          initialComments: [],
+          orderLabel: 'Book Catering Package',
+        }));
+      if (liveCatering.length === 0) return CATERING_REEL_ITEMS;
+      const seen = new Set(liveCatering.map((c) => c.title.trim().toLowerCase()));
+      return [
+        ...liveCatering,
+        ...CATERING_REEL_ITEMS.filter((c) => !seen.has(c.title.trim().toLowerCase())),
+      ];
+    }
+
     return REEL_FEED_ITEMS;
-  }, [mode]);
+  }, [mode, liveServices]);
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -153,10 +228,218 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   ];
 
   useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevHtmlHeight = html.style.height;
+    const prevBodyHeight = body.style.height;
+    const prevHtmlOverscroll = html.style.overscrollBehavior;
+    const prevBodyOverscroll = body.style.overscrollBehavior;
+    const prevBodyBg = body.style.backgroundColor;
+
+    html.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
+    html.style.height = '100%';
+    body.style.height = '100%';
+    html.style.overscrollBehavior = 'none';
+    body.style.overscrollBehavior = 'none';
+    body.style.backgroundColor = '#09090b';
+
+    return () => {
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+      html.style.height = prevHtmlHeight;
+      body.style.height = prevBodyHeight;
+      html.style.overscrollBehavior = prevHtmlOverscroll;
+      body.style.overscrollBehavior = prevBodyOverscroll;
+      body.style.backgroundColor = prevBodyBg;
+    };
+  }, []);
+
+  useEffect(() => {
+    const overlay = overlayRef.current;
+    if (!overlay) return;
+
+    let startX = 0;
+    let startY = 0;
+    let lastY = 0;
+    let startTime = 0;
+    let startScrollTop = 0;
+    let isVerticalSwipe = false;
+    let isHorizontalChoiceScroll = false;
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const container = scrollRef.current;
+      if (!container) return;
+
+      if (snapRestoreTimeoutRef.current !== null) {
+        window.clearTimeout(snapRestoreTimeoutRef.current);
+        snapRestoreTimeoutRef.current = null;
+      }
+
+      const touch = e.touches[0];
+      startX = touch.clientX;
+      startY = touch.clientY;
+      lastY = touch.clientY;
+      startTime = Date.now();
+      startScrollTop = container.scrollTop;
+      isVerticalSwipe = false;
+      isHorizontalChoiceScroll = false;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const container = scrollRef.current;
+      if (!container) return;
+
+      const touch = e.touches[0];
+      const currentX = touch.clientX;
+      const currentY = touch.clientY;
+      const totalDx = Math.abs(currentX - startX);
+      const totalDy = Math.abs(currentY - startY);
+      const dy = lastY - currentY;
+      lastY = currentY;
+
+      const target = e.target as HTMLElement | null;
+      const scrollableDesc = target?.closest('[data-scrollable-desc="true"]') as HTMLElement | null;
+      if (scrollableDesc && scrollableDesc.scrollHeight > scrollableDesc.clientHeight + 1) {
+        const canScrollDown =
+          scrollableDesc.scrollTop + scrollableDesc.clientHeight < scrollableDesc.scrollHeight - 1;
+        const canScrollUp = scrollableDesc.scrollTop > 1;
+        if ((dy > 0 && canScrollDown) || (dy < 0 && canScrollUp)) {
+          return;
+        }
+      }
+
+      if (isHorizontalChoiceScroll) return;
+
+      if (!isVerticalSwipe) {
+        if (totalDx > 8 && totalDx > totalDy) {
+          const inChoices = Boolean(target?.closest('[data-horizontal-choices="true"]'));
+          if (inChoices) {
+            isHorizontalChoiceScroll = true;
+            return;
+          }
+        }
+        if (totalDy > 6 && totalDy >= totalDx) {
+          isVerticalSwipe = true;
+          container.style.scrollSnapType = 'none';
+        } else {
+          return;
+        }
+      }
+
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+      container.scrollTop += dy;
+    };
+
+    const finishSwipe = (endY: number) => {
+      const container = scrollRef.current;
+      if (!container || !isVerticalSwipe) return;
+
+      suppressClickUntilRef.current = Date.now() + 350;
+      isVerticalSwipe = false;
+
+      const slideHeight = container.clientHeight || 1;
+      const startIndex = Math.round(startScrollTop / slideHeight);
+      const swipeDelta = startY - endY;
+      const dt = Math.max(1, Date.now() - startTime);
+      const velocity = swipeDelta / dt;
+
+      let targetIdx = Math.round(container.scrollTop / slideHeight);
+      if (swipeDelta > 45 || velocity > 0.25) {
+        targetIdx = Math.min(feedItems.length - 1, startIndex + 1);
+      } else if (swipeDelta < -45 || velocity < -0.25) {
+        targetIdx = Math.max(0, startIndex - 1);
+      } else {
+        targetIdx = Math.max(0, Math.min(feedItems.length - 1, startIndex));
+      }
+
+      container.scrollTo({
+        top: targetIdx * slideHeight,
+        behavior: 'smooth',
+      });
+
+      snapRestoreTimeoutRef.current = window.setTimeout(() => {
+        if (scrollRef.current) {
+          scrollRef.current.style.scrollSnapType = '';
+        }
+        snapRestoreTimeoutRef.current = null;
+      }, 350);
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      const endY = e.changedTouches[0]?.clientY ?? lastY;
+      finishSwipe(endY);
+    };
+
+    const onTouchCancel = () => {
+      finishSwipe(lastY);
+    };
+
+    const onClickCapture = (e: MouseEvent) => {
+      if (Date.now() < suppressClickUntilRef.current) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      const container = scrollRef.current;
+      if (!container) return;
+
+      const target = e.target as HTMLElement | null;
+      const scrollableDesc = target?.closest('[data-scrollable-desc="true"]') as HTMLElement | null;
+      if (scrollableDesc && scrollableDesc.scrollHeight > scrollableDesc.clientHeight + 1) {
+        const canScrollDown =
+          scrollableDesc.scrollTop + scrollableDesc.clientHeight < scrollableDesc.scrollHeight - 1;
+        const canScrollUp = scrollableDesc.scrollTop > 1;
+        if ((e.deltaY > 0 && canScrollDown) || (e.deltaY < 0 && canScrollUp)) {
+          return;
+        }
+      }
+
+      if (Math.abs(e.deltaY) >= Math.abs(e.deltaX) && e.deltaY !== 0) {
+        e.preventDefault();
+        container.scrollTop += e.deltaY;
+      }
+    };
+
+    overlay.addEventListener('touchstart', onTouchStart, { passive: true });
+    overlay.addEventListener('touchmove', onTouchMove, { passive: false });
+    overlay.addEventListener('touchend', onTouchEnd, { passive: true });
+    overlay.addEventListener('touchcancel', onTouchCancel, { passive: true });
+    overlay.addEventListener('click', onClickCapture, true);
+    overlay.addEventListener('wheel', onWheel, { passive: false });
+
+    return () => {
+      overlay.removeEventListener('touchstart', onTouchStart);
+      overlay.removeEventListener('touchmove', onTouchMove);
+      overlay.removeEventListener('touchend', onTouchEnd);
+      overlay.removeEventListener('touchcancel', onTouchCancel);
+      overlay.removeEventListener('click', onClickCapture, true);
+      overlay.removeEventListener('wheel', onWheel);
+      if (snapRestoreTimeoutRef.current !== null) {
+        window.clearTimeout(snapRestoreTimeoutRef.current);
+        snapRestoreTimeoutRef.current = null;
+      }
+    };
+  }, [feedItems]);
+
+  useEffect(() => {
     setActiveIndex(0);
     setMenuOpen(false);
     setWifiPopoverOpen(false);
+    if (snapRestoreTimeoutRef.current !== null) {
+      window.clearTimeout(snapRestoreTimeoutRef.current);
+      snapRestoreTimeoutRef.current = null;
+    }
     if (scrollRef.current) {
+      scrollRef.current.style.scrollSnapType = '';
       scrollRef.current.scrollTo({ top: 0 });
     }
   }, [mode]);
@@ -473,7 +756,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   };
 
   return (
-    <div className="relative w-full h-[100dvh] bg-zinc-950 text-white overflow-hidden select-none">
+    <div className="fixed inset-0 w-full h-full bg-zinc-950 text-white overflow-hidden overscroll-none select-none">
       {/* Ambient Desktop Backdrop */}
       <div
         className="hidden md:block absolute inset-0 bg-cover bg-center opacity-25 blur-3xl scale-110 transition-all duration-500 pointer-events-none"
@@ -486,7 +769,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
       />
 
       {/* TOP BAR OVERLAY: Logo (Left) · Open Free WiFi Badge (Center) · Menu Icon (Right) */}
-      <div className="fixed top-0 inset-x-0 z-40 flex items-center justify-between gap-2 px-3 sm:px-6 pt-3.5 sm:pt-4 pointer-events-none">
+      <div className="fixed top-0 inset-x-0 z-40 flex items-center justify-between gap-2 px-3 sm:px-6 pt-3.5 sm:pt-4 pointer-events-none touch-none">
         {/* TOP-LEFT CORNER: Clean Unboxed Life Café Logo */}
         <button
           onClick={() => {
@@ -592,11 +875,11 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
 
       {/* Centered Vertical Reel Stage */}
       <div className="relative z-10 w-full h-full flex items-center justify-center">
-        <div className="relative w-full h-[100dvh] md:h-[94dvh] md:max-w-[480px] lg:max-w-[520px] md:rounded-3xl md:border md:border-white/15 md:shadow-2xl overflow-hidden bg-black">
+        <div className="relative w-full h-full md:h-[94dvh] md:max-w-[480px] lg:max-w-[520px] md:rounded-3xl md:border md:border-white/15 md:shadow-2xl overflow-hidden bg-black">
           {/* Scroll-Snap Media Track: ONLY Images & Videos Move on Swipe Up/Down */}
           <div
             ref={scrollRef}
-            className="absolute inset-0 w-full h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar"
+            className="absolute inset-0 w-full h-full overflow-y-scroll overscroll-y-contain snap-y snap-mandatory no-scrollbar"
           >
             {feedItems.map((item, idx) => {
               const isActive = idx === activeIndex;
@@ -610,7 +893,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                     slideRefs.current[item.id] = el;
                   }}
                   data-index={idx}
-                  className="relative w-full h-[100dvh] md:h-[94dvh] snap-start snap-always shrink-0 overflow-hidden bg-zinc-900"
+                  className="relative w-full h-full snap-start snap-always shrink-0 overflow-hidden bg-zinc-900"
                 >
                   {isVideo ? (
                     <div
@@ -704,31 +987,36 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
             ).length;
 
             return (
-              <div className="absolute inset-x-0 bottom-0 z-20 px-4 sm:px-5 pb-4 pt-6 flex flex-col gap-3 pointer-events-none">
+              <div
+                ref={overlayRef}
+                className="absolute inset-x-0 bottom-0 z-20 px-4 sm:px-5 pb-4 pt-6 flex flex-col gap-3 pointer-events-none"
+              >
                 <div className="flex items-end justify-between gap-3">
                   {/* Bottom-Left Column: Category, Name, Price, Description, Choices, CTA */}
                   <div className="flex-1 min-w-0 space-y-2 pointer-events-auto">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-400">
-                      <span>{activeItem.categoryLabel}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums text-zinc-300">
-                        {activeIndex + 1} / {feedItems.length}
-                      </span>
-                    </div>
-
-                    <h1 className="font-serif text-2xl sm:text-[28px] font-bold text-white leading-tight [text-wrap:balance]">
-                      {activeItem.title}
-                    </h1>
-
-                    <div className="flex items-baseline gap-1.5">
-                      <span className="font-mono text-lg sm:text-xl font-bold text-amber-400 tabular-nums">
-                        {computedPrice > 0 ? `R${computedPrice}` : 'Custom Quote'}
-                      </span>
-                      {activeItem.priceUnit && (
-                        <span className="text-xs text-zinc-300 font-sans">
-                          {activeItem.priceUnit}
+                    <div className="space-y-2 touch-none">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-400">
+                        <span>{activeItem.categoryLabel}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums text-zinc-300">
+                          {activeIndex + 1} / {feedItems.length}
                         </span>
-                      )}
+                      </div>
+
+                      <h1 className="font-serif text-2xl sm:text-[28px] font-bold text-white leading-tight [text-wrap:balance]">
+                        {activeItem.title}
+                      </h1>
+
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-mono text-lg sm:text-xl font-bold text-amber-400 tabular-nums">
+                          {computedPrice > 0 ? `R${computedPrice}` : 'Custom Quote'}
+                        </span>
+                        {activeItem.priceUnit && (
+                          <span className="text-xs text-zinc-300 font-sans">
+                            {activeItem.priceUnit}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {(() => {
@@ -747,11 +1035,12 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                             }));
                           }}
                           className={`w-full text-left block transition-all ${
-                            canToggle ? 'cursor-pointer' : 'cursor-default'
-                          }`}
+                            isExpanded ? 'touch-pan-y' : 'touch-none'
+                          } ${canToggle ? 'cursor-pointer' : 'cursor-default'}`}
                         >
                           <p
                             ref={descRef}
+                            data-scrollable-desc={isExpanded ? 'true' : undefined}
                             className={`text-xs sm:text-sm text-zinc-200 leading-relaxed font-sans drop-shadow-sm ${
                               isExpanded ? 'max-h-36 overflow-y-auto no-scrollbar' : 'line-clamp-2'
                             }`}
@@ -769,7 +1058,8 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
 
                     {activeItem.choices && activeItem.choices.length > 0 && (
                       <div
-                        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5"
+                        data-horizontal-choices="true"
+                        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 touch-pan-x"
                         role="group"
                         aria-label="Options"
                       >
@@ -785,7 +1075,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                                   [activeItem.id]: cIdx,
                                 }))
                               }
-                              className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors border ${
+                              className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors border touch-pan-x ${
                                 activeChoice
                                   ? 'bg-white text-black border-white'
                                   : 'bg-black/45 text-zinc-200 border-white/25 hover:bg-black/70'
@@ -801,7 +1091,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                       </div>
                     )}
 
-                    <div className="pt-1">
+                    <div className="pt-1 touch-none">
                       <button
                         onClick={() => handleOrder(activeItem)}
                         className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-black font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg transition-transform active:scale-[0.98]"
@@ -822,7 +1112,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                   </div>
 
                   {/* Right Vertical Action Rail: Like, Share, Comment, Ask, WhatsApp */}
-                  <div className="shrink-0 flex flex-col items-center gap-2.5 pb-1 pointer-events-auto">
+                  <div className="shrink-0 flex flex-col items-center gap-2.5 pb-1 pointer-events-auto touch-none">
                     <button
                       onClick={() => handleToggleLike(activeItem.id)}
                       className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center gap-0.5 text-white hover:scale-105 transition-transform"
@@ -891,7 +1181,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                 </div>
 
                 {/* Subtle Bottom Footer Links (No Inquiry link per user preference) */}
-                <div className="flex items-center justify-center gap-3 text-xs text-zinc-300 pt-0.5 pointer-events-auto">
+                <div className="flex items-center justify-center gap-3 text-xs text-zinc-300 pt-0.5 pointer-events-auto touch-none">
                   {mode !== 'home' && (
                     <>
                       <button

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Search, 
   Filter, 
@@ -18,6 +18,7 @@ import { MENU_ITEMS } from '../data/menuData';
 import { MenuItem, CategoryType } from '../types';
 import { ZebraHeaderBorder } from './ZebraBorder';
 import { LifeCafeLogo } from './Logo';
+import { fetchLiveMenuItems } from '../firebase';
 
 interface MenuExplorerProps {
   onAddToBasket: (item: MenuItem, quantity?: number, options?: string) => void;
@@ -31,6 +32,28 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
   const [addedItemIds, setAddedItemIds] = useState<Record<string, boolean>>({});
   const [modalOption, setModalOption] = useState<string>('');
+  const [liveItems, setLiveItems] = useState<MenuItem[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchLiveMenuItems().then((items) => {
+      if (active && items.length > 0) {
+        setLiveItems(items);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const allMenuItems = useMemo(() => {
+    if (liveItems.length === 0) return MENU_ITEMS;
+    const seenNames = new Set(liveItems.map((i) => i.name.trim().toLowerCase()));
+    const remainingStatic = MENU_ITEMS.filter(
+      (item) => !seenNames.has(item.name.trim().toLowerCase())
+    );
+    return [...liveItems, ...remainingStatic];
+  }, [liveItems]);
 
   const categories: { id: CategoryType; label: string; icon?: string }[] = [
     { id: 'all', label: 'Full Menu' },
@@ -43,7 +66,7 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
   ];
 
   const filteredItems = useMemo(() => {
-    return MENU_ITEMS.filter((item) => {
+    return allMenuItems.filter((item) => {
       if (selectedCategory !== 'all' && item.category !== selectedCategory) {
         return false;
       }
@@ -62,7 +85,7 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
       }
       return true;
     });
-  }, [selectedCategory, searchQuery, filterSpicyOnly, filterVegOnly]);
+  }, [allMenuItems, selectedCategory, searchQuery, filterSpicyOnly, filterVegOnly]);
 
   const handleAdd = (item: MenuItem, option?: string) => {
     onAddToBasket(item, 1, option);

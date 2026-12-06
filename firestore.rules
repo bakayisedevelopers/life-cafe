@@ -23,10 +23,18 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerifiedAdmin() {
+    function isBootstrappedAdmin() {
       return isSignedIn()
         && request.auth.token.email_verified == true
-        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'bakayise.developers@gmail.com';
+    }
+
+    function isVerifiedAdmin() {
+      return isBootstrappedAdmin()
+        || (isSignedIn()
+          && request.auth.token.email_verified == true
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
     function isValidEmail(email) {
@@ -34,6 +42,12 @@ service cloud.firestore {
         && email.size() >= 3
         && email.size() <= 160
         && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidStringList(listVal, maxItems, maxItemLen) {
+      return listVal is list
+        && listVal.size() <= maxItems
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= maxItemLen));
     }
 
     // --- Entity Validation Blueprints ---
@@ -67,8 +81,7 @@ service cloud.firestore {
         && data.guests is number && data.guests >= 2 && data.guests <= 60
         && data.eventType is string && data.eventType.size() >= 1 && data.eventType.size() <= 80
         && data.notes is string && data.notes.size() <= 1500
-        && data.selectedPlatters is list && data.selectedPlatters.size() <= 20
-        && (data.selectedPlatters.size() == 0 || (data.selectedPlatters[0] is string && data.selectedPlatters[0].size() <= 100))
+        && isValidStringList(data.selectedPlatters, 20, 100)
         && data.status in ['pending', 'confirmed', 'cancelled']
         && data.createdAt is timestamp;
     }
@@ -104,16 +117,196 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidMenuItem(data) {
+      return data.keys().hasAll(['name', 'category', 'price', 'description', 'imageUrl', 'isPopular', 'isSignature', 'isVegetarian', 'isSpicy', 'isAvailable', 'tags', 'options', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'category', 'price', 'description', 'imageUrl', 'isPopular', 'isSignature', 'isVegetarian', 'isSpicy', 'isAvailable', 'tags', 'options', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
+        && data.category in ['breakfast', 'lunch', 'tramezzini', 'burgers', 'french_toast_omelette', 'snacks_sides']
+        && data.price is number && data.price >= 0 && data.price <= 100000
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 1000
+        && data.imageUrl is string && data.imageUrl.size() <= 1000
+        && data.isPopular is bool
+        && data.isSignature is bool
+        && data.isVegetarian is bool
+        && data.isSpicy is bool
+        && data.isAvailable is bool
+        && isValidStringList(data.tags, 10, 60)
+        && isValidStringList(data.options, 15, 80)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoffeeDrink(data) {
+      return data.keys().hasAll(['name', 'price', 'description', 'imageUrl', 'caffeineLevel', 'temp', 'isSignature', 'isAvailable', 'flavorNotes', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'price', 'description', 'imageUrl', 'caffeineLevel', 'temp', 'isSignature', 'isAvailable', 'flavorNotes', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
+        && data.price is number && data.price >= 0 && data.price <= 100000
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 1000
+        && data.imageUrl is string && data.imageUrl.size() <= 1000
+        && data.caffeineLevel in ['high', 'medium', 'decaf']
+        && data.temp in ['hot', 'iced', 'both']
+        && data.isSignature is bool
+        && data.isAvailable is bool
+        && isValidStringList(data.flavorNotes, 10, 60)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidServiceCatalogue(data) {
+      return data.keys().hasAll(['title', 'serviceType', 'price', 'priceUnit', 'serves', 'description', 'imageUrl', 'highlights', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'serviceType', 'price', 'priceUnit', 'serves', 'description', 'imageUrl', 'highlights', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 150
+        && data.serviceType in ['catering', 'venue', 'coffee_bar', 'events']
+        && data.price is number && data.price >= 0 && data.price <= 1000000
+        && data.priceUnit is string && data.priceUnit.size() <= 60
+        && data.serves is string && data.serves.size() <= 80
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 1500
+        && data.imageUrl is string && data.imageUrl.size() <= 1000
+        && isValidStringList(data.highlights, 15, 100)
+        && data.isActive is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'createdAt'])
+        && isValidEmail(data.email)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['owner', 'admin']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminRequest(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'status', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'status', 'createdAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && isValidEmail(data.email)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp;
+    }
+
     // Connection check sentinel document (read-only)
     match /test/connection {
       allow get: if true;
       allow list, write: if false;
     }
 
-    // Admin registry (read-only from client; managed in Firebase Console)
+    // Admin registry (self-readable; managed by verified admins)
     match /admins/{adminId} {
-      allow get: if isSignedIn() && request.auth.uid == adminId;
-      allow list, write: if false;
+      allow get: if (isSignedIn() && request.auth.uid == adminId) || isVerifiedAdmin();
+      allow list: if isVerifiedAdmin();
+      allow create: if isVerifiedAdmin()
+        && isValidId(adminId)
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedAdmin()
+        && isValidId(adminId)
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role']);
+      allow delete: if isVerifiedAdmin() && adminId != request.auth.uid;
+    }
+
+    // Admin access requests for newly created email accounts awaiting approval
+    match /adminRequests/{requestId} {
+      allow get: if (isSignedIn() && request.auth.uid == requestId) || isVerifiedAdmin();
+      allow list: if isVerifiedAdmin();
+      allow create: if isSignedIn()
+        && request.auth.token.email_verified == true
+        && requestId == request.auth.uid
+        && isValidId(requestId)
+        && isValidAdminRequest(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedAdmin()
+        && isValidId(requestId)
+        && isValidAdminRequest(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isVerifiedAdmin();
+    }
+
+    // Managed Café Menu Items (publicly readable when available; managed by verified admins)
+    match /menuItems/{itemId} {
+      allow get: if isVerifiedAdmin() || (isValidId(itemId) && resource.data.isAvailable == true);
+      allow list: if isVerifiedAdmin();
+      allow list: if resource.data.isAvailable == true;
+      allow create: if isVerifiedAdmin()
+        && isValidId(itemId)
+        && isValidMenuItem(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedAdmin()
+        && isValidId(itemId)
+        && isValidMenuItem(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'category', 'price', 'description', 'imageUrl',
+          'isPopular', 'isSignature', 'isVegetarian', 'isSpicy',
+          'isAvailable', 'tags', 'options', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedAdmin();
+    }
+
+    // Managed Specialty Drinks (publicly readable when available; managed by verified admins)
+    match /coffeeDrinks/{drinkId} {
+      allow get: if isVerifiedAdmin() || (isValidId(drinkId) && resource.data.isAvailable == true);
+      allow list: if isVerifiedAdmin();
+      allow list: if resource.data.isAvailable == true;
+      allow create: if isVerifiedAdmin()
+        && isValidId(drinkId)
+        && isValidCoffeeDrink(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedAdmin()
+        && isValidId(drinkId)
+        && isValidCoffeeDrink(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'price', 'description', 'imageUrl',
+          'caffeineLevel', 'temp', 'isSignature', 'isAvailable',
+          'flavorNotes', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedAdmin();
+    }
+
+    // Managed Services Catalogues (catering, venue, coffee bar, events)
+    match /serviceCatalogues/{serviceId} {
+      allow get: if isVerifiedAdmin() || (isValidId(serviceId) && resource.data.isActive == true);
+      allow list: if isVerifiedAdmin();
+      allow list: if resource.data.isActive == true;
+      allow create: if isVerifiedAdmin()
+        && isValidId(serviceId)
+        && isValidServiceCatalogue(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedAdmin()
+        && isValidId(serviceId)
+        && isValidServiceCatalogue(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'serviceType', 'price', 'priceUnit', 'serves',
+          'description', 'imageUrl', 'highlights', 'isActive', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedAdmin();
     }
 
     // Pre-order / menu inquiries (contains PII: phone)

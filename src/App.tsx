@@ -75,9 +75,15 @@ export default function App() {
     activeTab === 'home' || activeTab === 'venue' || activeTab === 'catering';
 
   return (
-    <div className="min-h-screen bg-zinc-50 text-zinc-900 flex flex-col font-sans selection:bg-zinc-900 selection:text-white overflow-x-hidden">
+    <div
+      className={`${
+        isReelTab
+          ? 'h-[100dvh] overflow-hidden bg-zinc-950 text-white'
+          : 'min-h-screen bg-zinc-50 text-zinc-900 overflow-x-hidden'
+      } flex flex-col font-sans selection:bg-zinc-900 selection:text-white`}
+    >
       {isReelTab ? (
-        <main className="flex-1">
+        <main className="flex-1 min-h-0">
           <ReelHome
             mode={activeTab as 'home' | 'venue' | 'catering'}
             onNavigate={setActiveTab}

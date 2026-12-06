@@ -1,0 +1,971 @@
+import { initializeApp } from 'firebase/app';
+import {
+  createUserWithEmailAndPassword,
+  getAuth,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  getFirestore,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
+import type {
+  AdminAccessRequestRecord,
+  AdminUserRecord,
+  CoffeeDrinkRecord,
+  ContactMessageRecord,
+  EventRsvpRecord,
+  FunctionBookingRecord,
+  MenuCategory,
+  MenuInquiryRecord,
+  MenuItemRecord,
+  ServiceCatalogueRecord,
+  ServiceType,
+} from './types';
+
+export const BOOTSTRAPPED_OWNER_EMAIL = 'bakayise.developers@gmail.com';
+
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
+};
+
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId
+);
+
+export const app = initializeApp(firebaseConfig);
+export const db = getFirestore(app);
+export const auth = getAuth(app);
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+let connectionTested = false;
+
+export async function testConnection(): Promise<void> {
+  if (connectionTested) return;
+  connectionTested = true;
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message.includes('the client is offline')
+    ) {
+      console.error('Please check your Firebase configuration.');
+    }
+    console.warn('Firestore connection check:', error);
+  }
+}
+
+function makeDocId(prefix: string, title: string): string {
+  const slug = title
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  const suffix = Math.random().toString(36).slice(2, 7);
+  return `${prefix}-${slug || 'item'}-${suffix}`.slice(0, 120);
+}
+
+function sanitizeStringArray(values: string[], maxItems: number, maxLen: number): string[] {
+  return values
+    .map((v) => v.trim().slice(0, maxLen))
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
+// --- Email & Password Authentication ---
+
+export async function signInAdmin(email: string, password: string): Promise<User> {
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return cred.user;
+}
+
+export async function registerAdminAccount(
+  displayName: string,
+  email: string,
+  password: string
+): Promise<User> {
+  const cleanName = displayName.trim().slice(0, 120);
+  if (!cleanName) {
+    throw new Error('Please enter your full name.');
+  }
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  await updateProfile(cred.user, { displayName: cleanName });
+  await sendEmailVerification(cred.user);
+  return cred.user;
+}
+
+export async function resendVerificationEmail(user: User): Promise<void> {
+  await sendEmailVerification(user);
+}
+
+export async function sendPasswordReset(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function signOutAdmin(): Promise<void> {
+  await signOut(auth);
+}
+
+export async function checkAdminAccess(user: User): Promise<boolean> {
+  if (!user.emailVerified) {
+    await user.reload();
+  }
+  if (!user.emailVerified) return false;
+
+  // Refresh the JWT ID token so Firestore security rules immediately see email_verified == true
+  await user.getIdToken(true);
+
+  const email = (user.email || '').toLowerCase();
+  if (email === BOOTSTRAPPED_OWNER_EMAIL) {
+    const adminRef = doc(db, 'admins', user.uid);
+    try {
+      const snap = await getDoc(adminRef);
+      if (!snap.exists()) {
+        await setDoc(adminRef, {
+          email: user.email || BOOTSTRAPPED_OWNER_EMAIL,
+          displayName: (user.displayName || 'Life Café Owner').slice(0, 120),
+          role: 'owner',
+          createdAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      console.warn('Could not sync bootstrapped owner record:', err);
+    }
+    return true;
+  }
+
+  try {
+    const snap = await getDoc(doc(db, 'admins', user.uid));
+    return snap.exists();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `admins/${user.uid}`);
+  }
+}
+
+export async function getAdminRequest(uid: string): Promise<AdminAccessRequestRecord | null> {
+  const path = `adminRequests/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'adminRequests', uid));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    return {
+      id: snap.id,
+      uid: String(d.uid || uid),
+      email: String(d.email || ''),
+      displayName: String(d.displayName || ''),
+      status: (d.status as AdminAccessRequestRecord['status']) || 'pending',
+      createdAt: d.createdAt,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function submitAdminAccessRequest(user: User): Promise<void> {
+  if (!user.emailVerified) {
+    await user.reload();
+  }
+  if (!user.email || !user.emailVerified) {
+    throw new Error('Please verify your email before requesting admin access.');
+  }
+  await user.getIdToken(true);
+  const path = `adminRequests/${user.uid}`;
+  try {
+    await setDoc(doc(db, 'adminRequests', user.uid), {
+      uid: user.uid,
+      email: user.email.slice(0, 160),
+      displayName: (user.displayName || user.email.split('@')[0] || 'Staff Member').slice(0, 120),
+      status: 'pending',
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+// --- Menu Items CRUD ---
+
+export async function listMenuItems(): Promise<MenuItemRecord[]> {
+  const path = 'menuItems';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        name: String(data.name || ''),
+        category: (data.category as MenuCategory) || 'breakfast',
+        price: Number(data.price) || 0,
+        description: String(data.description || ''),
+        imageUrl: String(data.imageUrl || ''),
+        isPopular: Boolean(data.isPopular),
+        isSignature: Boolean(data.isSignature),
+        isVegetarian: Boolean(data.isVegetarian),
+        isSpicy: Boolean(data.isSpicy),
+        isAvailable: data.isAvailable !== false,
+        tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
+        options: Array.isArray(data.options) ? data.options.map(String) : [],
+        createdBy: String(data.createdBy || ''),
+        createdAt: data.createdAt,
+        updatedAt: data.updatedAt,
+      };
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function createMenuItem(input: {
+  name: string;
+  category: MenuCategory;
+  price: number;
+  description: string;
+  imageUrl: string;
+  isPopular: boolean;
+  isSignature: boolean;
+  isVegetarian: boolean;
+  isSpicy: boolean;
+  isAvailable: boolean;
+  tags: string[];
+  options: string[];
+}): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('You must be signed in.');
+  const name = input.name.trim().slice(0, 150);
+  const description = input.description.trim().slice(0, 1000);
+  if (!name) throw new Error('Menu item name is required.');
+  if (!description) throw new Error('Description is required.');
+
+  const id = makeDocId('menu', name);
+  const path = `menuItems/${id}`;
+  try {
+    await setDoc(doc(db, 'menuItems', id), {
+      name,
+      category: input.category,
+      price: Math.max(0, Math.min(100000, Number(input.price) || 0)),
+      description,
+      imageUrl: input.imageUrl.trim().slice(0, 1000),
+      isPopular: Boolean(input.isPopular),
+      isSignature: Boolean(input.isSignature),
+      isVegetarian: Boolean(input.isVegetarian),
+      isSpicy: Boolean(input.isSpicy),
+      isAvailable: Boolean(input.isAvailable),
+      tags: sanitizeStringArray(input.tags, 10, 60),
+      options: sanitizeStringArray(input.options, 15, 80),
+      createdBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateMenuItem(
+  id: string,
+  input: Omit<MenuItemRecord, 'id' | 'createdBy' | 'createdAt' | 'updatedAt'>
+): Promise<void> {
+  const name = input.name.trim().slice(0, 150);
+  const description = input.description.trim().slice(0, 1000);
+  if (!name) throw new Error('Menu item name is required.');
+  if (!description) throw new Error('Description is required.');
+
+  const path = `menuItems/${id}`;
+  try {
+    await updateDoc(doc(db, 'menuItems', id), {
+      name,
+      category: input.category,
+      price: Math.max(0, Math.min(100000, Number(input.price) || 0)),
+      description,
+      imageUrl: input.imageUrl.trim().slice(0, 1000),
+      isPopular: Boolean(input.isPopular),
+      isSignature: Boolean(input.isSignature),
+      isVegetarian: Boolean(input.isVegetarian),
+      isSpicy: Boolean(input.isSpicy),
+      isAvailable: Boolean(input.isAvailable),
+      tags: sanitizeStringArray(input.tags, 10, 60),
+      options: sanitizeStringArray(input.options, 15, 80),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteMenuItem(id: string): Promise<void> {
+  const path = `menuItems/${id}`;
+  try {
+    await deleteDoc(doc(db, 'menuItems', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// --- Coffee & Signature Drinks CRUD ---
+
+export async function listCoffeeDrinks(): Promise<CoffeeDrinkRecord[]> {
+  const path = 'coffeeDrinks';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        name: String(data.name || ''),
+        price: Number(data.price) || 0,
+        description: String(data.description || ''),
+        imageUrl: String(data.imageUrl || ''),
+        caffeineLevel: (data.caffeineLevel as CoffeeDrinkRecord['caffeineLevel']) || 'medium',
+        temp: (data.temp as CoffeeDrinkRecord['temp']) || 'hot',
+        isSignature: Boolean(data.isSignature),
+        isAvailable: data.isAvailable !== false,
+        flavorNotes: Array.isArray(data.flavorNotes) ? data.flavorNotes.map(String) : [],
+        createdBy: String(data.createdBy || ''),
+        createdAt: data.createdAt,
+        updatedAt: data.updatedAt,
+      };
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function createCoffeeDrink(input: {
+  name: string;
+  price: number;
+  description: string;
+  imageUrl: string;
+  caffeineLevel: 'high' | 'medium' | 'decaf';
+  temp: 'hot' | 'iced' | 'both';
+  isSignature: boolean;
+  isAvailable: boolean;
+  flavorNotes: string[];
+}): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('You must be signed in.');
+  const name = input.name.trim().slice(0, 150);
+  const description = input.description.trim().slice(0, 1000);
+  if (!name) throw new Error('Drink name is required.');
+  if (!description) throw new Error('Description is required.');
+
+  const id = makeDocId('drink', name);
+  const path = `coffeeDrinks/${id}`;
+  try {
+    await setDoc(doc(db, 'coffeeDrinks', id), {
+      name,
+      price: Math.max(0, Math.min(100000, Number(input.price) || 0)),
+      description,
+      imageUrl: input.imageUrl.trim().slice(0, 1000),
+      caffeineLevel: input.caffeineLevel,
+      temp: input.temp,
+      isSignature: Boolean(input.isSignature),
+      isAvailable: Boolean(input.isAvailable),
+      flavorNotes: sanitizeStringArray(input.flavorNotes, 10, 60),
+      createdBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateCoffeeDrink(
+  id: string,
+  input: Omit<CoffeeDrinkRecord, 'id' | 'createdBy' | 'createdAt' | 'updatedAt'>
+): Promise<void> {
+  const name = input.name.trim().slice(0, 150);
+  const description = input.description.trim().slice(0, 1000);
+  if (!name) throw new Error('Drink name is required.');
+  if (!description) throw new Error('Description is required.');
+
+  const path = `coffeeDrinks/${id}`;
+  try {
+    await updateDoc(doc(db, 'coffeeDrinks', id), {
+      name,
+      price: Math.max(0, Math.min(100000, Number(input.price) || 0)),
+      description,
+      imageUrl: input.imageUrl.trim().slice(0, 1000),
+      caffeineLevel: input.caffeineLevel,
+      temp: input.temp,
+      isSignature: Boolean(input.isSignature),
+      isAvailable: Boolean(input.isAvailable),
+      flavorNotes: sanitizeStringArray(input.flavorNotes, 10, 60),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCoffeeDrink(id: string): Promise<void> {
+  const path = `coffeeDrinks/${id}`;
+  try {
+    await deleteDoc(doc(db, 'coffeeDrinks', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// --- Services Catalogues CRUD (Catering, Venues, Coffee Bar, Events) ---
+
+export async function listServiceCatalogues(): Promise<ServiceCatalogueRecord[]> {
+  const path = 'serviceCatalogues';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        title: String(data.title || ''),
+        serviceType: (data.serviceType as ServiceType) || 'catering',
+        price: Number(data.price) || 0,
+        priceUnit: String(data.priceUnit || ''),
+        serves: String(data.serves || ''),
+        description: String(data.description || ''),
+        imageUrl: String(data.imageUrl || ''),
+        highlights: Array.isArray(data.highlights) ? data.highlights.map(String) : [],
+        isActive: data.isActive !== false,
+        createdBy: String(data.createdBy || ''),
+        createdAt: data.createdAt,
+        updatedAt: data.updatedAt,
+      };
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function createServiceCatalogue(input: {
+  title: string;
+  serviceType: ServiceType;
+  price: number;
+  priceUnit: string;
+  serves: string;
+  description: string;
+  imageUrl: string;
+  highlights: string[];
+  isActive: boolean;
+}): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('You must be signed in.');
+  const title = input.title.trim().slice(0, 150);
+  const description = input.description.trim().slice(0, 1500);
+  if (!title) throw new Error('Service title is required.');
+  if (!description) throw new Error('Description is required.');
+
+  const id = makeDocId('svc', title);
+  const path = `serviceCatalogues/${id}`;
+  try {
+    await setDoc(doc(db, 'serviceCatalogues', id), {
+      title,
+      serviceType: input.serviceType,
+      price: Math.max(0, Math.min(1000000, Number(input.price) || 0)),
+      priceUnit: input.priceUnit.trim().slice(0, 60),
+      serves: input.serves.trim().slice(0, 80),
+      description,
+      imageUrl: input.imageUrl.trim().slice(0, 1000),
+      highlights: sanitizeStringArray(input.highlights, 15, 100),
+      isActive: Boolean(input.isActive),
+      createdBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateServiceCatalogue(
+  id: string,
+  input: Omit<ServiceCatalogueRecord, 'id' | 'createdBy' | 'createdAt' | 'updatedAt'>
+): Promise<void> {
+  const title = input.title.trim().slice(0, 150);
+  const description = input.description.trim().slice(0, 1500);
+  if (!title) throw new Error('Service title is required.');
+  if (!description) throw new Error('Description is required.');
+
+  const path = `serviceCatalogues/${id}`;
+  try {
+    await updateDoc(doc(db, 'serviceCatalogues', id), {
+      title,
+      serviceType: input.serviceType,
+      price: Math.max(0, Math.min(1000000, Number(input.price) || 0)),
+      priceUnit: input.priceUnit.trim().slice(0, 60),
+      serves: input.serves.trim().slice(0, 80),
+      description,
+      imageUrl: input.imageUrl.trim().slice(0, 1000),
+      highlights: sanitizeStringArray(input.highlights, 15, 100),
+      isActive: Boolean(input.isActive),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteServiceCatalogue(id: string): Promise<void> {
+  const path = `serviceCatalogues/${id}`;
+  try {
+    await deleteDoc(doc(db, 'serviceCatalogues', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// --- One-Click Starter Catalogue Seeding (Admin-triggered only) ---
+
+export async function seedStarterCatalogues(): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('You must be signed in.');
+
+  const batch = writeBatch(db);
+
+  batch.set(doc(db, 'menuItems', 'starter-life-breakfast'), {
+    name: 'Life Breakfast',
+    category: 'breakfast',
+    price: 89,
+    description:
+      '2 eggs, 2 rashers of bacon, 2 mini cheese grillers, grilled tomato & thick toasted signature homemade bread.',
+    imageUrl: 'https://images.unsplash.com/photo-1533089860892-a7c6f0a88666?auto=format&fit=crop&q=80&w=800',
+    isPopular: true,
+    isSignature: true,
+    isVegetarian: false,
+    isSpicy: false,
+    isAvailable: true,
+    tags: ['Hearty', 'Signature Bread', 'Best Seller'],
+    options: ['Add Avocado (+R15)', 'Extra Bacon (+R12)'],
+    createdBy: uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.set(doc(db, 'menuItems', 'starter-chicken-quesadilla'), {
+    name: 'Chicken Quesadilla',
+    category: 'lunch',
+    price: 129,
+    description:
+      'Toasted tortilla wrap filled with sizzling chicken strips, bell peppers, onions, 2 melted cheeses, and Life sauce.',
+    imageUrl: 'https://images.unsplash.com/photo-1599974579688-8dbdd335c77f?auto=format&fit=crop&q=80&w=800',
+    isPopular: true,
+    isSignature: true,
+    isVegetarian: false,
+    isSpicy: false,
+    isAvailable: true,
+    tags: ['Cheesy', 'Sizzling Chicken'],
+    options: ['Add Fries 120g (+R18)'],
+    createdBy: uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.set(doc(db, 'coffeeDrinks', 'starter-dirty-chai'), {
+    name: 'Signature Dirty Chai Latte',
+    price: 45,
+    description:
+      'Spiced authentic masala chai infused with a rich double shot of specialty espresso and velvety micro-foamed milk.',
+    imageUrl: 'https://images.unsplash.com/photo-1517701604599-bb29b565090c?auto=format&fit=crop&q=80&w=800',
+    caffeineLevel: 'high',
+    temp: 'both',
+    isSignature: true,
+    isAvailable: true,
+    flavorNotes: ['Cinnamon', 'Cardamom', 'Rich Espresso', 'Silky Vanilla'],
+    createdBy: uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.set(doc(db, 'serviceCatalogues', 'starter-morning-platter'), {
+    title: 'Morning Fellowship & Breakfast Platter',
+    serviceType: 'catering',
+    price: 110,
+    priceUnit: 'per person',
+    serves: '8 - 10 people',
+    description:
+      'Selection of mini breakfast quesadillas, sunrise avo toasties, mini bacon buns, and fresh fruit skewers.',
+    imageUrl: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&q=80&w=800',
+    highlights: ['Mini Breakfast Quesadillas', 'Sunrise Avo Toasties', 'Bacon & Cheese Buns', 'Fresh Juices'],
+    isActive: true,
+    createdBy: uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.set(doc(db, 'serviceCatalogues', 'starter-main-atrium'), {
+    title: 'Main Café Atrium Venue Hire',
+    serviceType: 'venue',
+    price: 1500,
+    priceUnit: 'half-day venue hire',
+    serves: 'Up to 60 guests',
+    description:
+      'Acoustic timber-slat architecture with long oak tables, dedicated power points, and free high-speed guest Wi-Fi.',
+    imageUrl: 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&q=80&w=800',
+    highlights: ['Up to 60 Guests', 'Free High-Speed Wi-Fi', 'Barista Coffee Bar Access'],
+    isActive: true,
+    createdBy: uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'starterCatalogues');
+  }
+}
+
+// --- Customer Inquiries, Bookings, Messages, RSVPs ---
+
+export async function listMenuInquiries(): Promise<MenuInquiryRecord[]> {
+  const path = 'menuInquiries';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        customerName: String(data.customerName || ''),
+        phone: String(data.phone || ''),
+        notes: String(data.notes || ''),
+        items: Array.isArray(data.items) ? data.items : [],
+        estimatedTotal: Number(data.estimatedTotal) || 0,
+        status: (data.status as MenuInquiryRecord['status']) || 'pending',
+        createdAt: data.createdAt,
+      };
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function updateMenuInquiryStatus(
+  id: string,
+  status: MenuInquiryRecord['status']
+): Promise<void> {
+  const path = `menuInquiries/${id}`;
+  try {
+    await updateDoc(doc(db, 'menuInquiries', id), { status });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteMenuInquiry(id: string): Promise<void> {
+  const path = `menuInquiries/${id}`;
+  try {
+    await deleteDoc(doc(db, 'menuInquiries', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function listFunctionBookings(): Promise<FunctionBookingRecord[]> {
+  const path = 'functionBookings';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        name: String(data.name || ''),
+        email: String(data.email || ''),
+        phone: String(data.phone || ''),
+        eventDate: String(data.eventDate || ''),
+        eventTime: String(data.eventTime || ''),
+        guests: Number(data.guests) || 0,
+        eventType: String(data.eventType || ''),
+        notes: String(data.notes || ''),
+        selectedPlatters: Array.isArray(data.selectedPlatters)
+          ? data.selectedPlatters.map(String)
+          : [],
+        status: (data.status as FunctionBookingRecord['status']) || 'pending',
+        createdAt: data.createdAt,
+      };
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function updateFunctionBookingStatus(
+  id: string,
+  status: FunctionBookingRecord['status']
+): Promise<void> {
+  const path = `functionBookings/${id}`;
+  try {
+    await updateDoc(doc(db, 'functionBookings', id), { status });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteFunctionBooking(id: string): Promise<void> {
+  const path = `functionBookings/${id}`;
+  try {
+    await deleteDoc(doc(db, 'functionBookings', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function listContactMessages(): Promise<ContactMessageRecord[]> {
+  const path = 'contactMessages';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        name: String(data.name || ''),
+        email: String(data.email || ''),
+        subject: String(data.subject || ''),
+        message: String(data.message || ''),
+        status: (data.status as ContactMessageRecord['status']) || 'unread',
+        createdAt: data.createdAt,
+      };
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function updateContactMessageStatus(
+  id: string,
+  status: ContactMessageRecord['status']
+): Promise<void> {
+  const path = `contactMessages/${id}`;
+  try {
+    await updateDoc(doc(db, 'contactMessages', id), { status });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteContactMessage(id: string): Promise<void> {
+  const path = `contactMessages/${id}`;
+  try {
+    await deleteDoc(doc(db, 'contactMessages', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function listEventRsvps(): Promise<EventRsvpRecord[]> {
+  const path = 'eventRsvps';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        eventId: String(data.eventId || ''),
+        eventTitle: String(data.eventTitle || ''),
+        eventDate: String(data.eventDate || ''),
+        eventTime: String(data.eventTime || ''),
+        attendeeName: String(data.attendeeName || ''),
+        createdAt: data.createdAt,
+      };
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function deleteEventRsvp(id: string): Promise<void> {
+  const path = `eventRsvps/${id}`;
+  try {
+    await deleteDoc(doc(db, 'eventRsvps', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// --- Team & Admin Access Management ---
+
+export async function listAdmins(): Promise<AdminUserRecord[]> {
+  const path = 'admins';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        email: String(data.email || ''),
+        displayName: String(data.displayName || ''),
+        role: (data.role as AdminUserRecord['role']) || 'admin',
+        createdAt: data.createdAt,
+      };
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function listAdminRequests(): Promise<AdminAccessRequestRecord[]> {
+  const path = 'adminRequests';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        uid: String(data.uid || d.id),
+        email: String(data.email || ''),
+        displayName: String(data.displayName || ''),
+        status: (data.status as AdminAccessRequestRecord['status']) || 'pending',
+        createdAt: data.createdAt,
+      };
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function approveAdminRequest(req: AdminAccessRequestRecord): Promise<void> {
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'admins', req.uid), {
+    email: req.email.trim().slice(0, 160),
+    displayName: req.displayName.trim().slice(0, 120),
+    role: 'admin',
+    createdAt: serverTimestamp(),
+  });
+  batch.update(doc(db, 'adminRequests', req.id), {
+    status: 'approved',
+  });
+  try {
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `admins/${req.uid}`);
+  }
+}
+
+export async function rejectAdminRequest(id: string): Promise<void> {
+  const path = `adminRequests/${id}`;
+  try {
+    await updateDoc(doc(db, 'adminRequests', id), { status: 'rejected' });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function addAdminByUid(input: {
+  uid: string;
+  email: string;
+  displayName: string;
+  role: 'admin' | 'owner';
+}): Promise<void> {
+  const uid = input.uid.trim().slice(0, 128);
+  const email = input.email.trim().slice(0, 160);
+  const displayName = input.displayName.trim().slice(0, 120);
+  if (!uid) throw new Error('Firebase User UID is required.');
+  if (!email.includes('@')) throw new Error('Valid email is required.');
+  if (!displayName) throw new Error('Display name is required.');
+
+  const path = `admins/${uid}`;
+  try {
+    await setDoc(doc(db, 'admins', uid), {
+      email,
+      displayName,
+      role: input.role,
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function removeAdmin(uid: string): Promise<void> {
+  const path = `admins/${uid}`;
+  try {
+    await deleteDoc(doc(db, 'admins', uid));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
