@@ -1,3 +1,13 @@
+export type StaffTab =
+  | 'menus'
+  | 'drinks'
+  | 'catering'
+  | 'home'
+  | 'venues'
+  | 'people'
+  | 'profile'
+  | 'notifications';
+
 export type MenuCategory =
   | 'breakfast'
   | 'lunch'
@@ -111,7 +121,7 @@ export interface EventRsvpRecord {
   createdAt?: unknown;
 }
 
-export interface AdminUserRecord {
+export interface StaffAccountRecord {
   id: string;
   email: string;
   displayName: string;
@@ -119,11 +129,26 @@ export interface AdminUserRecord {
   createdAt?: unknown;
 }
 
-export interface AdminAccessRequestRecord {
+export interface StaffAccessRequestRecord {
   id: string;
   uid: string;
   email: string;
   displayName: string;
   status: 'pending' | 'approved' | 'rejected';
   createdAt?: unknown;
+}
+
+export type StaffRole = 'waiter' | 'barista' | 'chef' | 'manager' | 'host';
+
+export interface StaffMemberRecord {
+  id: string;
+  name: string;
+  role: StaffRole;
+  phone: string;
+  email: string;
+  shift: string;
+  isActive: boolean;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }

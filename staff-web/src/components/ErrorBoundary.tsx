@@ -20,7 +20,7 @@ export class ErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
-    console.error('Admin ErrorBoundary caught:', error, info);
+    console.error('Staff ErrorBoundary caught:', error, info);
   }
 
   render() {
@@ -32,7 +32,7 @@ export class ErrorBoundary extends React.Component<
               Something went wrong
             </h2>
             <p className="text-xs text-zinc-600 font-sans">
-              We hit an unexpected issue while loading the admin portal. Please reload and try again.
+              We hit an unexpected issue while loading the staff portal. Please reload and try again.
             </p>
             <button
               onClick={() => window.location.reload()}

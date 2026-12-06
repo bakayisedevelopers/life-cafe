@@ -1,0 +1,422 @@
+import React, { useEffect, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import {
+  Bell,
+  Building2,
+  Coffee,
+  Home,
+  UserCircle2,
+  Users,
+  Utensils,
+  UtensilsCrossed,
+} from 'lucide-react';
+import { useCallback } from 'react';
+import {
+  auth,
+  checkStaffAccess,
+  getStaffAccessRequest,
+  listStaffAccessRequests,
+  listStaffAccounts,
+  listCoffeeDrinks,
+  listContactMessages,
+  listEventRsvps,
+  listFunctionBookings,
+  listMenuInquiries,
+  listMenuItems,
+  listServiceCatalogues,
+  listStaffMembers,
+  seedStarterCatalogues,
+  testConnection,
+} from './firebase';
+import type {
+  StaffAccessRequestRecord,
+  StaffTab,
+  StaffAccountRecord,
+  CoffeeDrinkRecord,
+  ContactMessageRecord,
+  EventRsvpRecord,
+  FunctionBookingRecord,
+  MenuInquiryRecord,
+  MenuItemRecord,
+  ServiceCatalogueRecord,
+  StaffMemberRecord,
+} from './types';
+import { AuthGate } from './components/AuthGate';
+import { CateringPage } from './components/CateringPage';
+import { DrinksManager } from './components/DrinksManager';
+import { HomeDashboard } from './components/HomeDashboard';
+import { MenuManager } from './components/MenuManager';
+import { NotificationsPage } from './components/NotificationsPage';
+import { PeoplePage } from './components/PeoplePage';
+import { ProfilePage } from './components/ProfilePage';
+import { VenuesPage } from './components/VenuesPage';
+
+export default function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [isStaffAuthorized, setIsStaffAuthorized] = useState(false);
+  const [accessRequest, setAccessRequest] = useState<StaffAccessRequestRecord | null>(null);
+  const [profileTick, setProfileTick] = useState(0);
+
+  const [activeTab, setActiveTab] = useState<StaffTab>('home');
+  const [loadingData, setLoadingData] = useState(false);
+
+  const [menuItems, setMenuItems] = useState<MenuItemRecord[]>([]);
+  const [drinks, setDrinks] = useState<CoffeeDrinkRecord[]>([]);
+  const [services, setServices] = useState<ServiceCatalogueRecord[]>([]);
+  const [inquiries, setInquiries] = useState<MenuInquiryRecord[]>([]);
+  const [bookings, setBookings] = useState<FunctionBookingRecord[]>([]);
+  const [messages, setMessages] = useState<ContactMessageRecord[]>([]);
+  const [rsvps, setRsvps] = useState<EventRsvpRecord[]>([]);
+  const [staffAccounts, setStaffAccounts] = useState<StaffAccountRecord[]>([]);
+  const [staffAccessRequests, setStaffAccessRequests] = useState<StaffAccessRequestRecord[]>([]);
+  const [staffMembers, setStaffMembers] = useState<StaffMemberRecord[]>([]);
+  const [dataError, setDataError] = useState<string | null>(null);
+
+  const evaluateUser = useCallback(async (currentUser: User | null) => {
+    if (!currentUser) {
+      setIsStaffAuthorized(false);
+      setAccessRequest(null);
+      return;
+    }
+    const allowed = await checkStaffAccess(currentUser);
+    setIsStaffAuthorized(allowed);
+    if (!allowed && currentUser.emailVerified) {
+      const req = await getStaffAccessRequest(currentUser.uid);
+      setAccessRequest(req);
+    } else {
+      setAccessRequest(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    testConnection();
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      try {
+        await evaluateUser(nextUser);
+      } catch (err) {
+        console.error('Auth evaluation failed:', err);
+        setIsStaffAuthorized(false);
+      } finally {
+        setAuthLoading(false);
+      }
+    });
+    return unsub;
+  }, [evaluateUser]);
+
+  const loadAllData = useCallback(async () => {
+    if (!isStaffAuthorized) return;
+    setLoadingData(true);
+    setDataError(null);
+    try {
+      const [
+        menuData,
+        drinkData,
+        serviceData,
+        inquiryData,
+        bookingData,
+        messageData,
+        rsvpData,
+        accountData,
+        requestData,
+        staffData,
+      ] = await Promise.all([
+        listMenuItems(),
+        listCoffeeDrinks(),
+        listServiceCatalogues(),
+        listMenuInquiries(),
+        listFunctionBookings(),
+        listContactMessages(),
+        listEventRsvps(),
+        listStaffAccounts(),
+        listStaffAccessRequests(),
+        listStaffMembers().catch(() => [] as StaffMemberRecord[]),
+      ]);
+      setMenuItems(menuData);
+      setDrinks(drinkData);
+      setServices(serviceData);
+      setInquiries(inquiryData);
+      setBookings(bookingData);
+      setMessages(messageData);
+      setRsvps(rsvpData);
+      setStaffAccounts(accountData);
+      setStaffAccessRequests(requestData);
+      setStaffMembers(staffData);
+    } catch (err) {
+      setDataError(
+        err instanceof Error ? err.message : 'Unable to load staff data from Firestore.'
+      );
+    } finally {
+      setLoadingData(false);
+    }
+  }, [isStaffAuthorized]);
+
+  useEffect(() => {
+    if (isStaffAuthorized) {
+      loadAllData();
+    }
+  }, [isStaffAuthorized, loadAllData]);
+
+  const handleRefreshStatus = async () => {
+    if (!auth.currentUser) return;
+    await auth.currentUser.reload();
+    if (auth.currentUser.emailVerified) {
+      await auth.currentUser.getIdToken(true);
+    }
+    const refreshed = auth.currentUser;
+    setUser(refreshed);
+    await evaluateUser(refreshed);
+  };
+
+  const handleProfileUpdated = async () => {
+    if (auth.currentUser) {
+      await auth.currentUser.reload();
+      setUser(auth.currentUser);
+      setProfileTick((t) => t + 1);
+    }
+    await loadAllData();
+  };
+
+  const handleSeedStarter = async () => {
+    setLoadingData(true);
+    try {
+      await seedStarterCatalogues();
+      await loadAllData();
+    } finally {
+      setLoadingData(false);
+    }
+  };
+
+  if (authLoading || !user || !user.emailVerified || !isStaffAuthorized) {
+    return (
+      <AuthGate
+        user={user}
+        authLoading={authLoading}
+        isStaffAuthorized={isStaffAuthorized}
+        accessRequest={accessRequest}
+        onRefreshStatus={handleRefreshStatus}
+      />
+    );
+  }
+
+  const pendingRequests = staffAccessRequests.filter((r) => r.status === 'pending');
+  const pendingNotificationsCount =
+    inquiries.filter((i) => i.status === 'pending').length +
+    bookings.filter((b) => b.status === 'pending').length +
+    messages.filter((m) => m.status === 'unread').length +
+    pendingRequests.length;
+
+  const staffName =
+    (profileTick >= 0 && (user.displayName || user.email?.split('@')[0])) || 'Staff';
+  const staffInitial = staffName.charAt(0).toUpperCase();
+  const currentStaffRecord = staffAccounts.find((a) => a.id === user.uid);
+  const roleLabel = currentStaffRecord?.role === 'owner' ? 'Owner' : 'Staff';
+
+  const bottomNavItems: {
+    id: StaffTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    isCenter?: boolean;
+  }[] = [
+    { id: 'menus', label: 'Menus', icon: Utensils },
+    { id: 'drinks', label: 'Drinks', icon: Coffee },
+    { id: 'catering', label: 'Catering', icon: UtensilsCrossed },
+    { id: 'home', label: 'Home', icon: Home, isCenter: true },
+    { id: 'venues', label: 'Venues', icon: Building2 },
+    { id: 'people', label: 'People', icon: Users },
+    { id: 'profile', label: 'Profile', icon: UserCircle2 },
+  ];
+
+  return (
+    <div className="min-h-screen bg-zinc-50 text-zinc-900 flex flex-col font-sans">
+      {/* Top Row: Signed-in User (Left) + Notifications Icon Only (Right) */}
+      <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-1 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-black text-white font-serif text-sm font-bold flex items-center justify-center shrink-0">
+            {staffInitial}
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-zinc-900 truncate leading-tight">
+              {staffName}
+            </p>
+            <p className="text-[11px] font-mono text-zinc-500 truncate leading-tight">
+              {roleLabel}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('notifications')}
+          aria-label="Open notifications"
+          className={`relative min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-colors shrink-0 ${
+            activeTab === 'notifications'
+              ? 'bg-black text-white'
+              : 'bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-200'
+          }`}
+        >
+          <Bell className="w-5 h-5" />
+          {pendingNotificationsCount > 0 && (
+            <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white font-mono tabular-nums text-[10px] font-bold flex items-center justify-center">
+              {pendingNotificationsCount > 99 ? '99+' : pendingNotificationsCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28">
+        {dataError && (
+          <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs">
+            <strong>Firestore Sync Notice:</strong> {dataError}
+          </div>
+        )}
+
+        {activeTab === 'home' && (
+          <HomeDashboard
+            menuItems={menuItems}
+            drinks={drinks}
+            services={services}
+            staffAccounts={staffAccounts}
+            staffMembers={staffMembers}
+            staffAccessRequests={staffAccessRequests}
+            inquiries={inquiries}
+            bookings={bookings}
+            messages={messages}
+            pendingNotificationsCount={pendingNotificationsCount}
+            loadingData={loadingData}
+            onRefresh={loadAllData}
+            onSeedStarter={handleSeedStarter}
+            onNavigate={setActiveTab}
+          />
+        )}
+
+        {activeTab === 'menus' && (
+          <MenuManager
+            items={menuItems}
+            onRefresh={loadAllData}
+            onSeedStarter={handleSeedStarter}
+          />
+        )}
+
+        {activeTab === 'drinks' && (
+          <DrinksManager drinks={drinks} onRefresh={loadAllData} />
+        )}
+
+        {activeTab === 'catering' && (
+          <CateringPage
+            services={services}
+            onRefresh={loadAllData}
+            onSeedStarter={handleSeedStarter}
+          />
+        )}
+
+        {activeTab === 'venues' && (
+          <VenuesPage
+            services={services}
+            onRefresh={loadAllData}
+            onSeedStarter={handleSeedStarter}
+          />
+        )}
+
+        {activeTab === 'people' && (
+          <PeoplePage
+            currentUid={user.uid}
+            staffAccounts={staffAccounts}
+            requests={staffAccessRequests}
+            staffMembers={staffMembers}
+            inquiries={inquiries}
+            bookings={bookings}
+            messages={messages}
+            rsvps={rsvps}
+            onRefresh={loadAllData}
+          />
+        )}
+
+        {activeTab === 'profile' && (
+          <ProfilePage
+            user={user}
+            roleLabel={roleLabel}
+            loadingData={loadingData}
+            onRefresh={loadAllData}
+            onProfileUpdated={handleProfileUpdated}
+          />
+        )}
+
+        {activeTab === 'notifications' && (
+          <NotificationsPage
+            inquiries={inquiries}
+            bookings={bookings}
+            messages={messages}
+            rsvps={rsvps}
+            pendingRequests={pendingRequests}
+            onRefresh={loadAllData}
+            onNavigate={setActiveTab}
+          />
+        )}
+      </main>
+
+      {/* Bottom Menu Navigation Bar */}
+      <nav
+        aria-label="Staff bottom navigation"
+        className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-zinc-200"
+      >
+        <div className="max-w-3xl mx-auto px-1 sm:px-4 h-16 grid grid-cols-7 items-center">
+          {bottomNavItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+
+            if (item.isCenter) {
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className="flex flex-col items-center justify-center min-h-[44px] focus-visible:outline-none group"
+                >
+                  <span
+                    className={`-mt-6 w-12 h-12 rounded-2xl flex items-center justify-center shadow-lg ring-4 ring-zinc-50 transition-transform duration-150 group-active:scale-95 ${
+                      active
+                        ? 'bg-black text-white'
+                        : 'bg-zinc-900 text-zinc-100 hover:bg-black'
+                    }`}
+                  >
+                    <Icon className="w-5 h-5" />
+                  </span>
+                  <span
+                    className={`text-[10px] mt-1 whitespace-nowrap truncate max-w-full ${
+                      active ? 'font-bold text-zinc-950' : 'font-medium text-zinc-500'
+                    }`}
+                  >
+                    {item.label}
+                  </span>
+                </button>
+              );
+            }
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                aria-current={active ? 'page' : undefined}
+                className={`flex flex-col items-center justify-center gap-1 min-h-[44px] px-0.5 rounded-xl transition-colors ${
+                  active
+                    ? 'text-zinc-950 font-bold'
+                    : 'text-zinc-500 hover:text-zinc-900 font-medium'
+                }`}
+              >
+                <Icon className={`w-5 h-5 shrink-0 ${active ? 'stroke-[2.25]' : ''}`} />
+                <span className="text-[10px] whitespace-nowrap truncate max-w-full">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}

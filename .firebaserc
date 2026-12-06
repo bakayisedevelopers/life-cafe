@@ -8,8 +8,8 @@
         "main": [
           "life-cafe-life"
         ],
-        "admin": [
-          "life-cafe-life-admin"
+        "staff": [
+          "life-cafe-life-staff"
         ]
       }
     }

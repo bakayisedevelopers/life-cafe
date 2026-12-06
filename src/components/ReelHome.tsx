@@ -30,6 +30,8 @@ import {
   VENUE_REEL_ITEMS,
 } from '../data/reelData';
 import {
+  fetchLiveCoffeeDrinks,
+  fetchLiveMenuItems,
   fetchLiveServiceCatalogues,
   LiveServiceCatalogue,
   loadReelComments,
@@ -37,8 +39,11 @@ import {
   submitFunctionBooking,
   submitReelComment,
 } from '../firebase';
+import type { CoffeeDrink, MenuItem } from '../types';
 import cateringPlatterImg from '../assets/images/reel_catering_platter_1796505830495.jpg';
 import venueMainAtriumImg from '../assets/images/venue_main_atrium_1796508920569.jpg';
+import lifeBreakfastImg from '../assets/images/reel_life_breakfast_1796505828843.jpg';
+import signatureDirtyChaiImg from '../assets/images/signature_dirty_chai_1785517600656.jpg';
 
 interface ReelHomeProps {
   mode?: 'home' | 'venue' | 'catering';
@@ -79,13 +84,20 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   const snapRestoreTimeoutRef = useRef<number | null>(null);
 
   const [liveServices, setLiveServices] = useState<LiveServiceCatalogue[]>([]);
+  const [liveMenuItems, setLiveMenuItems] = useState<MenuItem[]>([]);
+  const [liveDrinks, setLiveDrinks] = useState<CoffeeDrink[]>([]);
 
   useEffect(() => {
     let active = true;
-    fetchLiveServiceCatalogues().then((services) => {
-      if (active && services.length > 0) {
-        setLiveServices(services);
-      }
+    Promise.all([
+      fetchLiveServiceCatalogues(),
+      fetchLiveMenuItems(),
+      fetchLiveCoffeeDrinks(),
+    ]).then(([services, menus, drinks]) => {
+      if (!active) return;
+      if (services.length > 0) setLiveServices(services);
+      if (menus.length > 0) setLiveMenuItems(menus);
+      if (drinks.length > 0) setLiveDrinks(drinks);
     });
     return () => {
       active = false;
@@ -149,8 +161,52 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
       ];
     }
 
-    return REEL_FEED_ITEMS;
-  }, [mode, liveServices]);
+    const liveHomeDishes: ReelFeedItem[] = liveMenuItems.map((item) => ({
+      id: item.id,
+      kind: 'dish',
+      categoryLabel: item.category.replace(/_/g, ' '),
+      title: item.name,
+      description: item.description,
+      price: item.price,
+      mediaType: 'image',
+      image: item.image || lifeBreakfastImg,
+      choices:
+        item.options && item.options.length > 0
+          ? item.options.slice(0, 3).map((opt) => ({ label: opt, priceDelta: 0 }))
+          : undefined,
+      initialLikes: 45,
+      initialComments: [],
+      orderLabel: 'Order Dish',
+      targetTab: 'menu',
+    }));
+
+    const liveHomeDrinks: ReelFeedItem[] = liveDrinks.map((drink) => ({
+      id: drink.id,
+      kind: 'drink',
+      categoryLabel: drink.isSignature ? 'Signature Drink' : 'Coffee & Drinks',
+      title: drink.name,
+      description: drink.description,
+      price: drink.price,
+      mediaType: 'image',
+      image: drink.image || signatureDirtyChaiImg,
+      choices:
+        drink.flavorNotes.length > 0
+          ? drink.flavorNotes.slice(0, 3).map((note) => ({ label: note, priceDelta: 0 }))
+          : undefined,
+      initialLikes: 52,
+      initialComments: [],
+      orderLabel: 'Order Drink',
+      targetTab: 'drinks',
+    }));
+
+    const liveCombined = [...liveHomeDishes, ...liveHomeDrinks];
+    if (liveCombined.length === 0) return REEL_FEED_ITEMS;
+    const seen = new Set(liveCombined.map((item) => item.title.trim().toLowerCase()));
+    return [
+      ...liveCombined,
+      ...REEL_FEED_ITEMS.filter((item) => !seen.has(item.title.trim().toLowerCase())),
+    ];
+  }, [mode, liveServices, liveMenuItems, liveDrinks]);
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);

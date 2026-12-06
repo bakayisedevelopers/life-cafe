@@ -19,8 +19,8 @@
       ]
     },
     {
-      "target": "admin",
-      "public": "admin/dist",
+      "target": "staff",
+      "public": "staff-web/dist",
       "ignore": [
         "firebase.json",
         "**/.*",

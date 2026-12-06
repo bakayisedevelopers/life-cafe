@@ -69,16 +69,21 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
   onSeedStarter,
 }) => {
   const [categoryFilter, setCategoryFilter] = useState<MenuCategory | 'all'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'live' | 'hidden'>('all');
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<MenuItemRecord | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm());
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   const filtered = useMemo(() => {
     return items.filter((item) => {
       if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
+      if (statusFilter === 'live' && !item.isAvailable) return false;
+      if (statusFilter === 'hidden' && item.isAvailable) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
         return (
@@ -89,7 +94,7 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
       }
       return true;
     });
-  }, [items, categoryFilter, search]);
+  }, [items, categoryFilter, statusFilter, search]);
 
   const openCreate = () => {
     setEditingItem(null);
@@ -177,19 +182,22 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
 
   const handleDelete = async (id: string) => {
     await deleteMenuItem(id);
+    setConfirmDeleteId(null);
     await onRefresh();
   };
+
+  const liveCount = items.filter((i) => i.isAvailable).length;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-            Firestore Collection · menuItems
-          </span>
-          <h2 className="font-serif text-2xl sm:text-3xl font-bold text-zinc-900">
-            Food & Café Menu
-          </h2>
+          <p className="text-xs font-mono text-zinc-500">
+            Firestore Collection · menuItems · {liveCount} live of {items.length}
+          </p>
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-zinc-900">
+            Menus
+          </h1>
           <p className="text-xs text-zinc-600 mt-0.5 font-sans">
             Add, edit, or toggle availability of dishes published to the Life Café menu.
           </p>
@@ -198,42 +206,68 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
         <div className="flex items-center gap-2">
           {items.length === 0 && (
             <button
+              type="button"
               onClick={onSeedStarter}
-              className="px-3.5 py-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 font-bold text-xs border border-zinc-200 flex items-center gap-1.5"
+              className="px-3.5 py-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 font-bold text-xs border border-zinc-200 flex items-center gap-1.5 min-h-[44px]"
             >
               <Sparkles className="w-4 h-4" />
-              Seed Starter Items
+              <span>Seed Starter</span>
             </button>
           )}
           <button
+            type="button"
             onClick={openCreate}
-            className="px-4 py-2.5 rounded-xl bg-black hover:bg-zinc-800 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-sm"
+            className="px-4 py-2.5 rounded-xl bg-black hover:bg-zinc-800 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-sm min-h-[44px]"
           >
             <Plus className="w-4 h-4" />
-            Add Menu Item
+            <span>Add Menu Item</span>
           </button>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="bg-white border border-zinc-200 rounded-2xl p-4 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between shadow-2xs">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search dishes, tags..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:outline-none focus:border-zinc-900"
-          />
+      <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3 shadow-2xs">
+        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Search dishes, ingredients, tags..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:outline-none focus:border-zinc-900 min-h-[40px]"
+            />
+          </div>
+
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-100 self-start sm:self-auto">
+            {[
+              { id: 'all', label: 'All' },
+              { id: 'live', label: 'Live' },
+              { id: 'hidden', label: 'Hidden' },
+            ].map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setStatusFilter(s.id as typeof statusFilter)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+                  statusFilter === s.id
+                    ? 'bg-white text-zinc-900 shadow-2xs'
+                    : 'text-zinc-600 hover:text-zinc-900'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
           {CATEGORIES.map((cat) => (
             <button
               key={cat.id}
+              type="button"
               onClick={() => setCategoryFilter(cat.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-colors min-h-[36px] ${
                 categoryFilter === cat.id
                   ? 'bg-black text-white'
                   : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
@@ -249,128 +283,173 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
       {filtered.length === 0 ? (
         <div className="bg-white border border-zinc-200 rounded-2xl p-12 text-center space-y-3">
           <Utensils className="w-10 h-10 text-zinc-300 mx-auto" />
-          <h3 className="font-serif text-lg font-bold text-zinc-900">No menu items yet</h3>
+          <h2 className="font-serif text-lg font-bold text-zinc-900">
+            {items.length === 0 ? 'No menu items yet' : 'No matching dishes'}
+          </h2>
           <p className="text-xs text-zinc-500 max-w-md mx-auto">
-            Add your first dish or import starter items to publish them directly to the main Life Café website.
+            {items.length === 0
+              ? 'Add your first dish or import starter items to publish them directly to the main Life Café menu.'
+              : 'Try adjusting your search query, status filter, or category selection.'}
           </p>
-          <button
-            onClick={openCreate}
-            className="px-4 py-2 rounded-xl bg-black text-white text-xs font-extrabold"
-          >
-            Add First Menu Item
-          </button>
+          {items.length === 0 && (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="px-4 py-2 rounded-xl bg-black text-white text-xs font-extrabold min-h-[44px]"
+            >
+              Add First Menu Item
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {filtered.map((item) => (
-            <div
-              key={item.id}
-              className={`bg-white border rounded-2xl overflow-hidden shadow-2xs flex flex-col justify-between transition-all ${
-                item.isAvailable ? 'border-zinc-200' : 'border-zinc-200 opacity-70'
-              }`}
-            >
-              <div>
-                {item.imageUrl ? (
-                  <div className="h-40 bg-zinc-100 relative overflow-hidden">
-                    <img
-                      src={item.imageUrl}
-                      alt={item.name}
-                      className="w-full h-full object-cover"
-                    />
-                    <span className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black text-white font-mono text-xs font-bold">
-                      R{item.price}
-                    </span>
-                    {!item.isAvailable && (
-                      <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-zinc-900/85 text-white font-mono text-[10px] font-bold uppercase">
-                        Hidden
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <div className="px-4 pt-4 flex items-center justify-between">
-                    <span className="text-[10px] font-mono uppercase font-bold text-zinc-500">
-                      {CATEGORIES.find((c) => c.id === item.category)?.label || item.category}
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-black text-white font-mono text-xs font-bold">
-                      R{item.price}
-                    </span>
-                  </div>
-                )}
+          {filtered.map((item) => {
+            const categoryLabel =
+              CATEGORIES.find((c) => c.id === item.category)?.label || item.category;
+            const hasImage = Boolean(item.imageUrl) && !brokenImages[item.id];
 
-                <div className="p-4 space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="text-[10px] font-mono uppercase text-zinc-500 font-bold block">
-                        {CATEGORIES.find((c) => c.id === item.category)?.label || item.category}
-                      </span>
-                      <h3 className="font-bold text-base text-zinc-900">{item.name}</h3>
+            return (
+              <div
+                key={item.id}
+                className={`bg-white border border-zinc-200 rounded-2xl overflow-hidden shadow-2xs flex flex-col justify-between transition-opacity ${
+                  item.isAvailable ? '' : 'opacity-70'
+                }`}
+              >
+                <div>
+                  {item.imageUrl && (
+                    <div className="h-40 bg-zinc-100 relative overflow-hidden flex items-center justify-center">
+                      {hasImage ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setBrokenImages((prev) => ({ ...prev, [item.id]: true }))
+                          }
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center gap-1 text-zinc-400">
+                          <Utensils className="w-7 h-7" />
+                          <span className="text-[11px] font-medium">{item.name}</span>
+                        </div>
+                      )}
                     </div>
-                  </div>
-
-                  <p className="text-xs text-zinc-600 line-clamp-2 font-sans">{item.description}</p>
-
-                  <div className="flex flex-wrap gap-1 pt-1">
-                    {item.isSignature && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 text-white text-[10px] font-bold">
-                        <Star className="w-2.5 h-2.5" /> Signature
-                      </span>
-                    )}
-                    {item.isPopular && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
-                        Popular
-                      </span>
-                    )}
-                    {item.isVegetarian && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                        <Leaf className="w-2.5 h-2.5" /> Veg
-                      </span>
-                    )}
-                    {item.isSpicy && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 text-red-800 text-[10px] font-bold">
-                        <Flame className="w-2.5 h-2.5" /> Spicy
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="px-4 py-3 border-t border-zinc-100 flex items-center justify-between gap-2 bg-zinc-50/50">
-                <button
-                  onClick={() => handleToggleAvailability(item)}
-                  className="text-xs font-bold text-zinc-700 hover:text-black flex items-center gap-1"
-                >
-                  {item.isAvailable ? (
-                    <>
-                      <Eye className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Live</span>
-                    </>
-                  ) : (
-                    <>
-                      <EyeOff className="w-3.5 h-3.5 text-zinc-400" />
-                      <span>Hidden</span>
-                    </>
                   )}
-                </button>
 
-                <div className="flex items-center gap-1.5">
+                  <div className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="text-[11px] font-mono text-zinc-500 block">
+                          {categoryLabel}
+                          {!item.isAvailable ? ' · Hidden' : ''}
+                        </span>
+                        <h3 className="font-bold text-base text-zinc-900 truncate">
+                          {item.name}
+                        </h3>
+                      </div>
+                      <span className="font-mono tabular-nums text-sm font-bold text-zinc-900 shrink-0">
+                        R{item.price}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-zinc-600 line-clamp-2 font-sans">
+                      {item.description}
+                    </p>
+
+                    {(item.isSignature ||
+                      item.isPopular ||
+                      item.isVegetarian ||
+                      item.isSpicy ||
+                      item.tags.length > 0) && (
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-[11px] text-zinc-600">
+                        {item.isSignature && (
+                          <span className="inline-flex items-center gap-1 font-semibold text-zinc-900">
+                            <Star className="w-3 h-3" /> Signature
+                          </span>
+                        )}
+                        {item.isPopular && <span>Popular</span>}
+                        {item.isVegetarian && (
+                          <span className="inline-flex items-center gap-1 text-emerald-700">
+                            <Leaf className="w-3 h-3" /> Vegetarian
+                          </span>
+                        )}
+                        {item.isSpicy && (
+                          <span className="inline-flex items-center gap-1 text-red-700">
+                            <Flame className="w-3 h-3" /> Spicy
+                          </span>
+                        )}
+                        {item.tags.map((tag) => (
+                          <span key={tag} className="text-zinc-500">
+                            · {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="px-4 py-3 border-t border-zinc-100 flex items-center justify-between gap-2 bg-zinc-50/50">
                   <button
-                    onClick={() => openEdit(item)}
-                    className="p-2 rounded-lg bg-white border border-zinc-200 hover:border-zinc-400 text-zinc-700"
-                    aria-label={`Edit ${item.name}`}
+                    type="button"
+                    onClick={() => handleToggleAvailability(item)}
+                    className="text-xs font-bold text-zinc-700 hover:text-black flex items-center gap-1.5 min-h-[36px]"
                   >
-                    <Edit3 className="w-3.5 h-3.5" />
+                    {item.isAvailable ? (
+                      <>
+                        <Eye className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Live</span>
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff className="w-3.5 h-3.5 text-zinc-400" />
+                        <span>Hidden</span>
+                      </>
+                    )}
                   </button>
-                  <button
-                    onClick={() => handleDelete(item.id)}
-                    className="p-2 rounded-lg bg-white border border-zinc-200 hover:border-red-300 text-zinc-500 hover:text-red-600"
-                    aria-label={`Delete ${item.name}`}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(item)}
+                      className="p-2 rounded-lg bg-white border border-zinc-200 hover:border-zinc-400 text-zinc-700"
+                      aria-label={`Edit ${item.name}`}
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+
+                    {confirmDeleteId === item.id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(item.id)}
+                          className="px-2.5 py-1.5 rounded-lg bg-red-600 text-white text-[11px] font-bold"
+                        >
+                          Delete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2 py-1.5 rounded-lg bg-zinc-100 text-zinc-700 text-[11px] font-bold"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(item.id)}
+                        className="p-2 rounded-lg bg-white border border-zinc-200 hover:border-red-300 text-zinc-500 hover:text-red-600"
+                        aria-label={`Delete ${item.name}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -389,6 +468,7 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
                 {editingItem ? `Edit ${editingItem.name}` : 'Add Menu Item'}
               </h3>
               <button
+                type="button"
                 onClick={() => setModalOpen(false)}
                 className="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-500"
               >
@@ -469,7 +549,7 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
                   type="url"
                   value={form.imageUrl}
                   onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-                  placeholder="https://images.unsplash.com/..."
+                  placeholder="https://..."
                   className="w-full px-3.5 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:outline-none focus:border-zinc-900"
                 />
               </div>

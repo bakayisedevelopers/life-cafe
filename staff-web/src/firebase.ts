@@ -1,4 +1,5 @@
 import { initializeApp } from 'firebase/app';
+import { getAnalytics, isSupported } from 'firebase/analytics';
 import {
   createUserWithEmailAndPassword,
   getAuth,
@@ -26,8 +27,8 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import type {
-  AdminAccessRequestRecord,
-  AdminUserRecord,
+  StaffAccessRequestRecord,
+  StaffAccountRecord,
   CoffeeDrinkRecord,
   ContactMessageRecord,
   EventRsvpRecord,
@@ -37,6 +38,8 @@ import type {
   MenuItemRecord,
   ServiceCatalogueRecord,
   ServiceType,
+  StaffMemberRecord,
+  StaffRole,
 } from './types';
 
 export const BOOTSTRAPPED_OWNER_EMAIL = 'bakayise.developers@gmail.com';
@@ -58,6 +61,18 @@ export const isFirebaseConfigured = Boolean(
 export const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 export const auth = getAuth(app);
+
+if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
+  isSupported()
+    .then((supported) => {
+      if (supported) {
+        getAnalytics(app);
+      }
+    })
+    .catch(() => {
+      // Analytics is optional; ignore if blocked by browser privacy settings
+    });
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -149,12 +164,12 @@ function sanitizeStringArray(values: string[], maxItems: number, maxLen: number)
 
 // --- Email & Password Authentication ---
 
-export async function signInAdmin(email: string, password: string): Promise<User> {
+export async function signInStaff(email: string, password: string): Promise<User> {
   const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
   return cred.user;
 }
 
-export async function registerAdminAccount(
+export async function registerStaffAccount(
   displayName: string,
   email: string,
   password: string
@@ -177,11 +192,11 @@ export async function sendPasswordReset(email: string): Promise<void> {
   await sendPasswordResetEmail(auth, email.trim());
 }
 
-export async function signOutAdmin(): Promise<void> {
+export async function signOutStaff(): Promise<void> {
   await signOut(auth);
 }
 
-export async function checkAdminAccess(user: User): Promise<boolean> {
+export async function checkStaffAccess(user: User): Promise<boolean> {
   if (!user.emailVerified) {
     await user.reload();
   }
@@ -192,11 +207,11 @@ export async function checkAdminAccess(user: User): Promise<boolean> {
 
   const email = (user.email || '').toLowerCase();
   if (email === BOOTSTRAPPED_OWNER_EMAIL) {
-    const adminRef = doc(db, 'admins', user.uid);
+    const accountRef = doc(db, 'admins', user.uid);
     try {
-      const snap = await getDoc(adminRef);
+      const snap = await getDoc(accountRef);
       if (!snap.exists()) {
-        await setDoc(adminRef, {
+        await setDoc(accountRef, {
           email: user.email || BOOTSTRAPPED_OWNER_EMAIL,
           displayName: (user.displayName || 'Life Café Owner').slice(0, 120),
           role: 'owner',
@@ -217,7 +232,9 @@ export async function checkAdminAccess(user: User): Promise<boolean> {
   }
 }
 
-export async function getAdminRequest(uid: string): Promise<AdminAccessRequestRecord | null> {
+export async function getStaffAccessRequest(
+  uid: string
+): Promise<StaffAccessRequestRecord | null> {
   const path = `adminRequests/${uid}`;
   try {
     const snap = await getDoc(doc(db, 'adminRequests', uid));
@@ -228,7 +245,7 @@ export async function getAdminRequest(uid: string): Promise<AdminAccessRequestRe
       uid: String(d.uid || uid),
       email: String(d.email || ''),
       displayName: String(d.displayName || ''),
-      status: (d.status as AdminAccessRequestRecord['status']) || 'pending',
+      status: (d.status as StaffAccessRequestRecord['status']) || 'pending',
       createdAt: d.createdAt,
     };
   } catch (err) {
@@ -236,12 +253,12 @@ export async function getAdminRequest(uid: string): Promise<AdminAccessRequestRe
   }
 }
 
-export async function submitAdminAccessRequest(user: User): Promise<void> {
+export async function submitStaffAccessRequest(user: User): Promise<void> {
   if (!user.emailVerified) {
     await user.reload();
   }
   if (!user.email || !user.emailVerified) {
-    throw new Error('Please verify your email before requesting admin access.');
+    throw new Error('Please verify your email before requesting staff access.');
   }
   await user.getIdToken(true);
   const path = `adminRequests/${user.uid}`;
@@ -594,7 +611,7 @@ export async function deleteServiceCatalogue(id: string): Promise<void> {
   }
 }
 
-// --- One-Click Starter Catalogue Seeding (Admin-triggered only) ---
+// --- One-Click Starter Catalogue Seeding (Staff-triggered only) ---
 
 export async function seedStarterCatalogues(): Promise<void> {
   const uid = auth.currentUser?.uid;
@@ -865,9 +882,9 @@ export async function deleteEventRsvp(id: string): Promise<void> {
   }
 }
 
-// --- Team & Admin Access Management ---
+// --- Team & Staff Portal Access Management ---
 
-export async function listAdmins(): Promise<AdminUserRecord[]> {
+export async function listStaffAccounts(): Promise<StaffAccountRecord[]> {
   const path = 'admins';
   try {
     const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(50));
@@ -878,7 +895,7 @@ export async function listAdmins(): Promise<AdminUserRecord[]> {
         id: d.id,
         email: String(data.email || ''),
         displayName: String(data.displayName || ''),
-        role: (data.role as AdminUserRecord['role']) || 'admin',
+        role: (data.role as StaffAccountRecord['role']) || 'admin',
         createdAt: data.createdAt,
       };
     });
@@ -887,7 +904,7 @@ export async function listAdmins(): Promise<AdminUserRecord[]> {
   }
 }
 
-export async function listAdminRequests(): Promise<AdminAccessRequestRecord[]> {
+export async function listStaffAccessRequests(): Promise<StaffAccessRequestRecord[]> {
   const path = 'adminRequests';
   try {
     const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(50));
@@ -899,7 +916,7 @@ export async function listAdminRequests(): Promise<AdminAccessRequestRecord[]> {
         uid: String(data.uid || d.id),
         email: String(data.email || ''),
         displayName: String(data.displayName || ''),
-        status: (data.status as AdminAccessRequestRecord['status']) || 'pending',
+        status: (data.status as StaffAccessRequestRecord['status']) || 'pending',
         createdAt: data.createdAt,
       };
     });
@@ -908,7 +925,9 @@ export async function listAdminRequests(): Promise<AdminAccessRequestRecord[]> {
   }
 }
 
-export async function approveAdminRequest(req: AdminAccessRequestRecord): Promise<void> {
+export async function approveStaffAccessRequest(
+  req: StaffAccessRequestRecord
+): Promise<void> {
   const batch = writeBatch(db);
   batch.set(doc(db, 'admins', req.uid), {
     email: req.email.trim().slice(0, 160),
@@ -926,7 +945,7 @@ export async function approveAdminRequest(req: AdminAccessRequestRecord): Promis
   }
 }
 
-export async function rejectAdminRequest(id: string): Promise<void> {
+export async function rejectStaffAccessRequest(id: string): Promise<void> {
   const path = `adminRequests/${id}`;
   try {
     await updateDoc(doc(db, 'adminRequests', id), { status: 'rejected' });
@@ -935,7 +954,7 @@ export async function rejectAdminRequest(id: string): Promise<void> {
   }
 }
 
-export async function addAdminByUid(input: {
+export async function addStaffAccountByUid(input: {
   uid: string;
   email: string;
   displayName: string;
@@ -961,10 +980,118 @@ export async function addAdminByUid(input: {
   }
 }
 
-export async function removeAdmin(uid: string): Promise<void> {
+export async function removeStaffAccount(uid: string): Promise<void> {
   const path = `admins/${uid}`;
   try {
     await deleteDoc(doc(db, 'admins', uid));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function updateStaffProfileName(displayName: string): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('You must be signed in.');
+  const cleanName = displayName.trim().slice(0, 120);
+  if (!cleanName) throw new Error('Display name cannot be empty.');
+  await updateProfile(currentUser, { displayName: cleanName });
+  const accountRef = doc(db, 'admins', currentUser.uid);
+  try {
+    const snap = await getDoc(accountRef);
+    if (snap.exists()) {
+      await updateDoc(accountRef, { displayName: cleanName });
+    }
+  } catch (err) {
+    console.warn('Could not update staff profile name in Firestore:', err);
+  }
+}
+
+// --- Staff & Waiters Roster CRUD ---
+
+export async function listStaffMembers(): Promise<StaffMemberRecord[]> {
+  const path = 'staffMembers';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        name: String(data.name || ''),
+        role: (data.role as StaffRole) || 'waiter',
+        phone: String(data.phone || ''),
+        email: String(data.email || ''),
+        shift: String(data.shift || ''),
+        isActive: data.isActive !== false,
+        createdBy: String(data.createdBy || ''),
+        createdAt: data.createdAt,
+        updatedAt: data.updatedAt,
+      };
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function createStaffMember(input: {
+  name: string;
+  role: StaffRole;
+  phone: string;
+  email: string;
+  shift: string;
+  isActive: boolean;
+}): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('You must be signed in.');
+  const name = input.name.trim().slice(0, 120);
+  if (!name) throw new Error('Staff member name is required.');
+
+  const id = makeDocId('staff', name);
+  const path = `staffMembers/${id}`;
+  try {
+    await setDoc(doc(db, 'staffMembers', id), {
+      name,
+      role: input.role,
+      phone: input.phone.trim().slice(0, 40),
+      email: input.email.trim().slice(0, 160),
+      shift: input.shift.trim().slice(0, 60),
+      isActive: Boolean(input.isActive),
+      createdBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateStaffMember(
+  id: string,
+  input: Omit<StaffMemberRecord, 'id' | 'createdBy' | 'createdAt' | 'updatedAt'>
+): Promise<void> {
+  const name = input.name.trim().slice(0, 120);
+  if (!name) throw new Error('Staff member name is required.');
+  const path = `staffMembers/${id}`;
+  try {
+    await updateDoc(doc(db, 'staffMembers', id), {
+      name,
+      role: input.role,
+      phone: input.phone.trim().slice(0, 40),
+      email: input.email.trim().slice(0, 160),
+      shift: input.shift.trim().slice(0, 60),
+      isActive: Boolean(input.isActive),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteStaffMember(id: string): Promise<void> {
+  const path = `staffMembers/${id}`;
+  try {
+    await deleteDoc(doc(db, 'staffMembers', id));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }

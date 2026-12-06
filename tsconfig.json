@@ -23,5 +23,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["node_modules", "dist", "admin"]
+  "exclude": ["node_modules", "dist", "staff-web"]
 }

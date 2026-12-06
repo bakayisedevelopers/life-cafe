@@ -190,6 +190,20 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidStaffMember(data) {
+      return data.keys().hasAll(['name', 'role', 'phone', 'email', 'shift', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'role', 'phone', 'email', 'shift', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.role in ['waiter', 'barista', 'chef', 'manager', 'host']
+        && data.phone is string && data.phone.size() <= 40
+        && data.email is string && data.email.size() <= 160
+        && data.shift is string && data.shift.size() <= 60
+        && data.isActive is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Connection check sentinel document (read-only)
     match /test/connection {
       allow get: if true;
@@ -232,6 +246,27 @@ service cloud.firestore {
         && incoming().email == existing().email
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isVerifiedAdmin();
+    }
+
+    // Staff & Waiters Roster (managed by verified admins)
+    match /staffMembers/{staffId} {
+      allow get, list: if isVerifiedAdmin();
+      allow create: if isVerifiedAdmin()
+        && isValidId(staffId)
+        && isValidStaffMember(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedAdmin()
+        && isValidId(staffId)
+        && isValidStaffMember(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'role', 'phone', 'email', 'shift', 'isActive', 'updatedAt'
+        ]);
       allow delete: if isVerifiedAdmin();
     }
 

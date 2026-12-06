@@ -15,22 +15,22 @@ import {
 import type { User } from 'firebase/auth';
 import {
   BOOTSTRAPPED_OWNER_EMAIL,
-  registerAdminAccount,
+  registerStaffAccount,
   resendVerificationEmail,
   sendPasswordReset,
-  signInAdmin,
-  signOutAdmin,
-  submitAdminAccessRequest,
+  signInStaff,
+  signOutStaff,
+  submitStaffAccessRequest,
 } from '../firebase';
-import type { AdminAccessRequestRecord } from '../types';
+import type { StaffAccessRequestRecord } from '../types';
 import { LifeCafeLogo } from './Logo';
 import { ZebraHeaderBorder } from './ZebraBorder';
 
 interface AuthGateProps {
   user: User | null;
   authLoading: boolean;
-  isAdmin: boolean;
-  accessRequest: AdminAccessRequestRecord | null;
+  isStaffAuthorized: boolean;
+  accessRequest: StaffAccessRequestRecord | null;
   onRefreshStatus: () => Promise<void>;
 }
 
@@ -63,7 +63,7 @@ function formatAuthError(err: unknown): string {
 export const AuthGate: React.FC<AuthGateProps> = ({
   user,
   authLoading,
-  isAdmin,
+  isStaffAuthorized,
   accessRequest,
   onRefreshStatus,
 }) => {
@@ -82,7 +82,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
         <div className="flex flex-col items-center gap-3 text-center">
           <LifeCafeLogo size="lg" />
           <p className="text-xs font-mono uppercase tracking-widest text-zinc-500">
-            Checking Admin Session...
+            Checking Staff Session...
           </p>
         </div>
       </div>
@@ -109,7 +109,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               </h1>
               <p className="text-xs text-zinc-600 leading-relaxed font-sans">
                 We sent a verification link to{' '}
-                <strong className="text-zinc-900">{user.email}</strong>. Open the link in your inbox, then click refresh below to unlock the Life Café Admin portal.
+                <strong className="text-zinc-900">{user.email}</strong>. Open the link in your inbox, then click refresh below to unlock the Life Café Staff portal.
               </p>
             </div>
 
@@ -170,7 +170,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               </button>
 
               <button
-                onClick={() => signOutAdmin()}
+                onClick={() => signOutStaff()}
                 className="w-full py-2 text-xs font-semibold text-zinc-500 hover:text-zinc-900 flex items-center justify-center gap-1.5"
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -184,8 +184,8 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     );
   }
 
-  // Signed in & verified, but not yet in /admins/{uid}
-  if (user && user.emailVerified && !isAdmin) {
+  // Signed in & verified, but not yet authorized in /admins/{uid}
+  if (user && user.emailVerified && !isStaffAuthorized) {
     return (
       <div className="min-h-screen bg-zinc-50 flex items-center justify-center p-4">
         <div className="w-full max-w-md bg-white border border-zinc-200 rounded-2xl shadow-lg overflow-hidden">
@@ -200,10 +200,10 @@ export const AuthGate: React.FC<AuthGateProps> = ({
 
             <div className="space-y-2">
               <h1 className="font-serif text-2xl font-bold text-zinc-900">
-                Admin Access Pending
+                Staff Access Pending
               </h1>
               <p className="text-xs text-zinc-600 leading-relaxed font-sans">
-                Your email (<strong className="text-zinc-900">{user.email}</strong>) is verified, but this account has not been granted Life Café Admin permissions yet.
+                Your email (<strong className="text-zinc-900">{user.email}</strong>) is verified, but this account has not been granted Life Café Staff permissions yet.
               </p>
             </div>
 
@@ -224,7 +224,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                     Request Status: {accessRequest.status.toUpperCase()}
                   </p>
                   <p className="mt-0.5 text-[11px]">
-                    Ask an existing admin ({BOOTSTRAPPED_OWNER_EMAIL}) to approve your request in the Team & Access tab, then click refresh.
+                    Ask an authorized manager ({BOOTSTRAPPED_OWNER_EMAIL}) to approve your request in People → Access, then click refresh.
                   </p>
                 </div>
               </div>
@@ -234,9 +234,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   setErrorMsg(null);
                   setSubmitting(true);
                   try {
-                    await submitAdminAccessRequest(user);
+                    await submitStaffAccessRequest(user);
                     await onRefreshStatus();
-                    setInfoMsg('Access request sent to Life Café administrators.');
+                    setInfoMsg('Access request sent to Life Café managers.');
                   } catch (err) {
                     setErrorMsg(formatAuthError(err));
                   } finally {
@@ -247,7 +247,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 className="w-full py-3 rounded-xl bg-black text-white font-extrabold text-xs hover:bg-zinc-800 disabled:opacity-60 flex items-center justify-center gap-2"
               >
                 <ShieldCheck className="w-4 h-4" />
-                {submitting ? 'Submitting Request...' : 'Request Admin Access'}
+                {submitting ? 'Submitting Request...' : 'Request Staff Access'}
               </button>
             )}
 
@@ -271,7 +271,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 Refresh Status
               </button>
               <button
-                onClick={() => signOutAdmin()}
+                onClick={() => signOutStaff()}
                 className="text-xs font-semibold text-zinc-500 hover:text-zinc-900 flex items-center gap-1"
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -294,12 +294,12 @@ export const AuthGate: React.FC<AuthGateProps> = ({
 
     try {
       if (mode === 'signin') {
-        await signInAdmin(email, password);
+        await signInStaff(email, password);
       } else if (mode === 'signup') {
         if (password !== confirmPassword) {
           throw new Error('Passwords do not match.');
         }
-        await registerAdminAccount(name, email, password);
+        await registerStaffAccount(name, email, password);
         setInfoMsg('Account created! Please check your email for a verification link.');
       } else {
         await sendPasswordReset(email);
@@ -326,7 +326,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   life-cafe-life
                 </span>
                 <h1 className="font-serif text-lg font-bold text-zinc-900 leading-tight">
-                  Admin Studio
+                  Staff Studio
                 </h1>
               </div>
             </div>
@@ -378,14 +378,14 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               {mode === 'signin'
                 ? 'Welcome back'
                 : mode === 'signup'
-                ? 'Create Admin Account'
+                ? 'Create Staff Account'
                 : 'Reset Password'}
             </h2>
             <p className="text-xs text-zinc-600 font-sans">
               {mode === 'signin'
                 ? 'Sign in with your verified email to manage menus, drinks, and services.'
                 : mode === 'signup'
-                ? 'Register with your email address to access the Life Café Admin portal.'
+                ? 'Register with your email address to access the Life Café Staff portal.'
                 : 'Enter your email address and we will send you a password reset link.'}
             </p>
           </div>
@@ -501,7 +501,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               {submitting
                 ? 'Please wait...'
                 : mode === 'signin'
-                ? 'Sign In to Admin Portal'
+                ? 'Sign In to Staff Portal'
                 : mode === 'signup'
                 ? 'Create Account & Send Verification'
                 : 'Send Reset Link'}
