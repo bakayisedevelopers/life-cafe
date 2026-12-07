@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Coffee, 
   MapPin, 
@@ -18,7 +18,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { ZebraHeaderBorder } from './ZebraBorder';
 import { LifeCafeLogo } from './Logo';
-import signatureDirtyChaiImg from '../assets/images/signature_dirty_chai_1785517600656.jpg';
+import { fetchLiveCoffeeDrinks, fetchLiveMenuItems } from '../firebase';
 
 export interface HeroDishSlide {
   id: string;
@@ -34,112 +34,73 @@ export interface HeroDishSlide {
   type: 'top' | 'discounted';
 }
 
-export const ALL_SHOWCASE_SLIDES: HeroDishSlide[] = [
-  {
-    id: 'life-breakfast',
-    name: 'Life Breakfast',
-    categoryTag: 'TOP SELLER • SIGNATURE',
-    isDiscounted: false,
-    price: 89,
-    badgeText: 'Top Rated Dish',
-    description: '2 eggs, 2 rashers of bacon, 2 mini cheese grillers, grilled tomato & signature homemade bread.',
-    image: 'https://images.unsplash.com/photo-1533089860892-a7c6f0a88666?auto=format&fit=crop&q=80&w=800',
-    type: 'top'
-  },
-  {
-    id: 'chicken-quesadilla-combo',
-    name: 'Chicken Quesadilla Special',
-    categoryTag: 'DAILY DISCOUNT • 15% OFF',
-    isDiscounted: true,
-    originalPrice: 129,
-    price: 109,
-    discountPercentage: '15% OFF',
-    badgeText: 'Save R20 Special',
-    description: 'Sizzling chicken, bell peppers, onions, 2 melted cheeses & Life sauce in a toasted tortilla wrap.',
-    image: 'https://images.unsplash.com/photo-1599974579688-8dbdd335c77f?auto=format&fit=crop&q=80&w=800',
-    type: 'discounted'
-  },
-  {
-    id: 'sunrise-avo-combo',
-    name: 'Sunrise Avo & Coffee Combo',
-    categoryTag: 'BREAKFAST DEAL • 18% OFF',
-    isDiscounted: true,
-    originalPrice: 93,
-    price: 75,
-    discountPercentage: '18% OFF',
-    badgeText: 'Morning Special',
-    description: 'Toasted homemade bread with spiced avo mash & fried egg paired with your choice of hot coffee.',
-    image: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&q=80&w=800',
-    type: 'discounted'
-  },
-  {
-    id: 'double-up-burger',
-    name: 'Double Up Stack Burger',
-    categoryTag: 'FEAST DEAL • SAVE R20',
-    isDiscounted: true,
-    originalPrice: 149,
-    price: 129,
-    discountPercentage: 'SAVE R20',
-    badgeText: 'Mega Feast Deal',
-    description: '2 beef or chicken patties, 2 eggs, 2 bacon rashers, 2 cheese slices & 120g golden chips.',
-    image: 'https://images.unsplash.com/photo-1586190848861-99aa4a171e90?auto=format&fit=crop&q=80&w=800',
-    type: 'discounted'
-  },
-  {
-    id: 'bacon-avo-tramezzini',
-    name: 'Bacon, Avo & Feta Tramezzini',
-    categoryTag: 'TOP DISH • GOURMET',
-    isDiscounted: false,
-    price: 149,
-    badgeText: 'Customer Favorite',
-    description: 'Italian toasted flatbread stuffed with bacon, avocado, creamy feta & melted mozzarella.',
-    image: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&q=80&w=800',
-    type: 'top'
-  },
-  {
-    id: 'dirty-chai',
-    name: 'Signature Dirty Chai Latte',
-    categoryTag: 'TOP DRINK • CHEF\'S CHOICE',
-    isDiscounted: false,
-    price: 45,
-    badgeText: '#1 Drink Favorite',
-    description: 'Authentic spiced chai with a double shot of specialty espresso and silky micro-foamed milk.',
-    image: signatureDirtyChaiImg,
-    type: 'top'
-  },
-  {
-    id: 'gourmet-beef-burger',
-    name: 'Life Signature Beef Burger',
-    categoryTag: 'TOP SELLER • CHEF\'S SPECIAL',
-    isDiscounted: false,
-    price: 119,
-    badgeText: 'Top Favorite',
-    description: '150g pure beef patty, bacon, cheddar, gherkins & caramelized onions with crispy golden fries.',
-    image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&q=80&w=800',
-    type: 'top'
-  }
-];
-
 interface HeroSectionProps {
   onNavigate: (tab: string) => void;
   onAddToBasket?: (item: { id: string; name: string; price: number }, quantity?: number, option?: string) => void;
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate, onAddToBasket }) => {
-  // Shuffle slides randomly on initial mount
-  const slides = useMemo(() => {
-    const array = [...ALL_SHOWCASE_SLIDES];
-    for (let i = array.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [array[i], array[j]] = [array[j], array[i]];
-    }
-    return array;
-  }, []);
-
+  const [slides, setSlides] = useState<HeroDishSlide[]>([]);
+  const [loading, setLoading] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [direction, setDirection] = useState(1);
   const [isPaused, setIsPaused] = useState(false);
   const [addedItemMap, setAddedItemMap] = useState<{ [key: string]: boolean }>({});
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    Promise.all([fetchLiveMenuItems(), fetchLiveCoffeeDrinks()])
+      .then(([menus, drinks]) => {
+        if (!active) return;
+        const dishSlides: { slide: HeroDishSlide; score: number }[] = menus
+          .filter((m) => Boolean(m.image))
+          .map((m) => ({
+            score: (m.isSignature ? 20 : 0) + (m.isPopular ? 10 : 0),
+            slide: {
+              id: m.id,
+              name: m.name,
+              categoryTag: m.category.replace(/_/g, ' ').toUpperCase(),
+              isDiscounted: false,
+              price: m.price,
+              badgeText: m.isSignature ? 'House Signature' : m.isPopular ? 'Best Seller' : 'Menu Favorite',
+              description: m.description,
+              image: m.image || '',
+              type: 'top',
+            },
+          }));
+
+        const drinkSlides: { slide: HeroDishSlide; score: number }[] = drinks
+          .filter((d) => Boolean(d.image))
+          .map((d) => ({
+            score: d.isSignature ? 25 : 5,
+            slide: {
+              id: d.id,
+              name: d.name,
+              categoryTag: d.isSignature ? 'SIGNATURE DRINK' : 'SPECIALTY COFFEE',
+              isDiscounted: false,
+              price: d.price,
+              badgeText: d.isSignature ? '#1 Drink Favorite' : 'Barista Pick',
+              description: d.description,
+              image: d.image || '',
+              type: 'top',
+            },
+          }));
+
+        const topSlides = [...dishSlides, ...drinkSlides]
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 7)
+          .map((entry) => entry.slide);
+
+        setSlides(topSlides);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Autoplay timer effect
   useEffect(() => {
@@ -250,7 +211,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate, onAddToBas
             <ZebraHeaderBorder height="14px" className="rounded-t-lg mb-2" />
 
             {/* Main Showcase Slide Display */}
-            <div className="relative h-80 sm:h-[440px] rounded-xl overflow-hidden bg-zinc-900">
+            <div className="relative h-80 sm:h-[440px] rounded-xl overflow-hidden bg-zinc-900 flex items-center justify-center">
+              {loading && slides.length === 0 ? (
+                <p className="text-xs font-mono text-zinc-400">Loading featured café showcase...</p>
+              ) : !currentSlide ? (
+                <p className="text-xs font-mono text-zinc-400">No showcase items published yet</p>
+              ) : null}
               <AnimatePresence initial={false} custom={direction} mode="wait">
                 {currentSlide && (
                   <motion.div
@@ -371,44 +337,50 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate, onAddToBas
               </AnimatePresence>
 
               {/* Prev / Next Chevrons */}
-              <button
-                onClick={handlePrev}
-                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 p-2.5 rounded-full bg-black/70 hover:bg-black text-white border border-zinc-700 backdrop-blur-md transition-all hover:scale-110 focus:outline-none"
-                aria-label="Previous Dish"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
+              {slides.length > 1 && (
+                <>
+                  <button
+                    onClick={handlePrev}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 z-20 p-2.5 rounded-full bg-black/70 hover:bg-black text-white border border-zinc-700 backdrop-blur-md transition-all hover:scale-110 focus:outline-none"
+                    aria-label="Previous Dish"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
 
-              <button
-                onClick={handleNext}
-                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 p-2.5 rounded-full bg-black/70 hover:bg-black text-white border border-zinc-700 backdrop-blur-md transition-all hover:scale-110 focus:outline-none"
-                aria-label="Next Dish"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
+                  <button
+                    onClick={handleNext}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 z-20 p-2.5 rounded-full bg-black/70 hover:bg-black text-white border border-zinc-700 backdrop-blur-md transition-all hover:scale-110 focus:outline-none"
+                    aria-label="Next Dish"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </>
+              )}
             </div>
 
             {/* Slide Navigation Progress Indicators */}
-            <div className="mt-3 px-2 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                {slides.map((slide, idx) => (
-                  <button
-                    key={slide.id}
-                    onClick={() => handleSelectSlide(idx)}
-                    className={`h-2 rounded-full transition-all duration-300 ${
-                      idx === currentIndex
-                        ? 'w-6 bg-zinc-900'
-                        : 'w-2 bg-zinc-300 hover:bg-zinc-400'
-                    }`}
-                    aria-label={`Go to slide ${idx + 1}`}
-                  />
-                ))}
-              </div>
+            {slides.length > 0 && (
+              <div className="mt-3 px-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  {slides.map((slide, idx) => (
+                    <button
+                      key={slide.id}
+                      onClick={() => handleSelectSlide(idx)}
+                      className={`h-2 rounded-full transition-all duration-300 ${
+                        idx === currentIndex
+                          ? 'w-6 bg-zinc-900'
+                          : 'w-2 bg-zinc-300 hover:bg-zinc-400'
+                      }`}
+                      aria-label={`Go to slide ${idx + 1}`}
+                    />
+                  ))}
+                </div>
 
-              <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-widest font-semibold">
-                {currentIndex + 1} / {slides.length} Showcase
-              </span>
-            </div>
+                <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-widest font-semibold">
+                  {currentIndex + 1} / {slides.length} Showcase
+                </span>
+              </div>
+            )}
 
             {/* Bottom Zebra Accent Line */}
             <ZebraHeaderBorder height="14px" className="rounded-b-lg mt-3" />
@@ -416,35 +388,37 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate, onAddToBas
           </div>
 
           {/* Slide Thumbnails Row */}
-          <div className="mt-3 grid grid-cols-7 gap-1.5 sm:gap-2">
-            {slides.map((slide, idx) => {
-              const isActive = idx === currentIndex;
-              return (
-                <button
-                  key={slide.id}
-                  onClick={() => handleSelectSlide(idx)}
-                  className={`relative rounded-lg overflow-hidden h-12 border transition-all focus:outline-none ${
-                    isActive 
-                      ? 'border-zinc-900 ring-2 ring-zinc-400 scale-105 z-10 shadow-lg' 
-                      : 'border-zinc-200 opacity-70 hover:opacity-100 hover:border-zinc-400'
-                  }`}
-                  title={slide.name}
-                >
-                  <img
-                    src={slide.image}
-                    alt={slide.name}
-                    className="w-full h-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
-                  {slide.isDiscounted && (
-                    <div className="absolute top-0 right-0 bg-black text-white text-[8px] font-black px-1 rounded-bl">
-                      %
-                    </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+          {slides.length > 0 && (
+            <div className="mt-3 flex items-center gap-1.5 sm:gap-2">
+              {slides.map((slide, idx) => {
+                const isActive = idx === currentIndex;
+                return (
+                  <button
+                    key={slide.id}
+                    onClick={() => handleSelectSlide(idx)}
+                    className={`relative flex-1 min-w-0 rounded-lg overflow-hidden h-12 border transition-all focus:outline-none ${
+                      isActive 
+                        ? 'border-zinc-900 ring-2 ring-zinc-400 scale-105 z-10 shadow-lg' 
+                        : 'border-zinc-200 opacity-70 hover:opacity-100 hover:border-zinc-400'
+                    }`}
+                    title={slide.name}
+                  >
+                    <img
+                      src={slide.image}
+                      alt={slide.name}
+                      className="w-full h-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                    {slide.isDiscounted && (
+                      <div className="absolute top-0 right-0 bg-black text-white text-[8px] font-black px-1 rounded-bl">
+                        %
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* 3. Action Buttons Section (Below the Slideshow) */}

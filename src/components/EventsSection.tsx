@@ -1,10 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calendar, Clock, MapPin, Users, CheckCircle2, ChevronRight, Sparkles } from 'lucide-react';
-import { COMMUNITY_EVENTS } from '../data/cafeData';
+import { Calendar, Clock, MapPin, Users, CheckCircle2, ChevronRight } from 'lucide-react';
 import { CommunityEvent } from '../types';
-import { ZebraHeaderBorder, ZebraDivider } from './ZebraBorder';
+import { ZebraHeaderBorder } from './ZebraBorder';
 import { fetchLiveServiceCatalogues, LiveServiceCatalogue, submitEventRsvp } from '../firebase';
-import lifeCafeHeroImg from '../assets/images/life_cafe_hero_1785517584856.jpg';
 
 export const EventsSection: React.FC = () => {
   const [selectedEvent, setSelectedEvent] = useState<CommunityEvent | null>(null);
@@ -13,21 +11,27 @@ export const EventsSection: React.FC = () => {
   const [rsvpSubmitting, setRsvpSubmitting] = useState(false);
   const [rsvpError, setRsvpError] = useState<string | null>(null);
   const [liveServices, setLiveServices] = useState<LiveServiceCatalogue[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    fetchLiveServiceCatalogues().then((services) => {
-      if (active && services.length > 0) {
-        setLiveServices(services);
-      }
-    });
+    setLoading(true);
+    fetchLiveServiceCatalogues()
+      .then((services) => {
+        if (active) {
+          setLiveServices(services);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
     };
   }, []);
 
   const allEvents: CommunityEvent[] = useMemo(() => {
-    const liveEvents: CommunityEvent[] = liveServices
+    return liveServices
       .filter((s) => s.serviceType === 'events')
       .map((s) => ({
         id: s.id,
@@ -37,14 +41,8 @@ export const EventsSection: React.FC = () => {
         category: 'Social',
         description: s.description,
         location: s.highlights[0] || 'Life Café Main Atrium',
-        image: s.imageUrl || lifeCafeHeroImg,
+        image: s.imageUrl || '',
       }));
-    if (liveEvents.length === 0) return COMMUNITY_EVENTS;
-    const seenTitles = new Set(liveEvents.map((e) => e.title.trim().toLowerCase()));
-    return [
-      ...liveEvents,
-      ...COMMUNITY_EVENTS.filter((e) => !seenTitles.has(e.title.trim().toLowerCase())),
-    ];
   }, [liveServices]);
 
   const handleRsvpSubmit = async (e: React.FormEvent) => {
@@ -103,58 +101,79 @@ export const EventsSection: React.FC = () => {
         </div>
 
         {/* Events List */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
-          {allEvents.map((evt) => (
-            <div
-              key={evt.id}
-              className="rounded-2xl bg-white border border-zinc-200 hover:border-zinc-400 p-6 transition-all hover:-translate-y-1 shadow-sm flex flex-col justify-between"
-            >
-              <div>
-                <div className="relative h-48 rounded-xl overflow-hidden mb-4 bg-zinc-100">
-                  <img
-                    src={evt.image}
-                    alt={evt.title}
-                    className="w-full h-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
-                  <div className="absolute top-3 left-3 px-3 py-1 rounded-full bg-black text-white font-extrabold text-xs">
-                    {evt.category}
+        {loading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
+            {[1, 2].map((n) => (
+              <div
+                key={n}
+                className="h-80 rounded-2xl bg-white border border-zinc-200 animate-pulse"
+              />
+            ))}
+          </div>
+        ) : allEvents.length === 0 ? (
+          <div className="p-12 rounded-2xl bg-white border border-zinc-200 text-center mb-12">
+            <Calendar className="w-10 h-10 text-zinc-400 mx-auto mb-3" />
+            <h3 className="text-lg font-bold text-zinc-900">No upcoming events scheduled right now</h3>
+            <p className="text-xs text-zinc-600 mt-1">
+              Community events added in the staff portal will appear here automatically.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
+            {allEvents.map((evt) => (
+              <div
+                key={evt.id}
+                className="rounded-2xl bg-white border border-zinc-200 hover:border-zinc-400 p-6 transition-all hover:-translate-y-1 shadow-sm flex flex-col justify-between"
+              >
+                <div>
+                  {evt.image && (
+                    <div className="relative h-48 rounded-xl overflow-hidden mb-4 bg-zinc-100">
+                      <img
+                        src={evt.image}
+                        alt={evt.title}
+                        className="w-full h-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                      <div className="absolute top-3 left-3 px-3 py-1 rounded-full bg-black text-white font-extrabold text-xs">
+                        {evt.category}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-4 text-xs text-zinc-900 font-mono font-black mb-2">
+                    <span className="flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5 text-zinc-900" />
+                      {evt.date}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-zinc-900" />
+                      {evt.time}
+                    </span>
+                  </div>
+
+                  <h3 className="text-xl font-bold text-zinc-900 mb-2">{evt.title}</h3>
+                  <p className="text-xs text-zinc-600 leading-relaxed mb-4 font-sans">{evt.description}</p>
+
+                  <div className="flex items-center gap-1.5 text-xs text-zinc-700">
+                    <MapPin className="w-3.5 h-3.5 text-zinc-900 shrink-0" />
+                    <span>{evt.location}</span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-4 text-xs text-zinc-900 font-mono font-black mb-2">
-                  <span className="flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5 text-zinc-900" />
-                    {evt.date}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-zinc-900" />
-                    {evt.time}
-                  </span>
-                </div>
-
-                <h3 className="text-xl font-bold text-zinc-900 mb-2">{evt.title}</h3>
-                <p className="text-xs text-zinc-600 leading-relaxed mb-4 font-sans">{evt.description}</p>
-
-                <div className="flex items-center gap-1.5 text-xs text-zinc-700">
-                  <MapPin className="w-3.5 h-3.5 text-zinc-900 shrink-0" />
-                  <span>{evt.location}</span>
+                <div className="pt-4 mt-4 border-t border-zinc-100 flex items-center justify-between">
+                  <span className="text-[11px] text-zinc-500 font-mono">Everyone Welcome • Free Entry</span>
+                  <button
+                    onClick={() => setSelectedEvent(evt)}
+                    className="px-4 py-2 rounded-xl bg-black text-white font-extrabold text-xs hover:bg-zinc-800 transition-all flex items-center gap-1 shadow-xs"
+                  >
+                    RSVP Spot
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
-
-              <div className="pt-4 mt-4 border-t border-zinc-100 flex items-center justify-between">
-                <span className="text-[11px] text-zinc-500 font-mono">Everyone Welcome • Free Entry</span>
-                <button
-                  onClick={() => setSelectedEvent(evt)}
-                  className="px-4 py-2 rounded-xl bg-black text-white font-extrabold text-xs hover:bg-zinc-800 transition-all flex items-center gap-1 shadow-xs"
-                >
-                  RSVP Spot
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
 
       </div>
 

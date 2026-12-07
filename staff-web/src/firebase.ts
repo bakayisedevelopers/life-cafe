@@ -26,6 +26,12 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
+import {
+  getDownloadURL,
+  getStorage,
+  listAll,
+  ref,
+} from 'firebase/storage';
 import type {
   StaffAccessRequestRecord,
   StaffAccountRecord,
@@ -61,6 +67,7 @@ export const isFirebaseConfigured = Boolean(
 export const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 export const auth = getAuth(app);
+export const storage = getStorage(app);
 
 if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
   isSupported()
@@ -611,12 +618,52 @@ export async function deleteServiceCatalogue(id: string): Promise<void> {
   }
 }
 
+// --- Firebase Storage Media Listing ---
+
+export interface StorageImageOption {
+  name: string;
+  url: string;
+}
+
+let cachedStorageImagesPromise: Promise<StorageImageOption[]> | null = null;
+
+export async function listStorageImages(forceRefresh = false): Promise<StorageImageOption[]> {
+  if (forceRefresh) {
+    cachedStorageImagesPromise = null;
+  }
+  if (!cachedStorageImagesPromise) {
+    cachedStorageImagesPromise = (async () => {
+      try {
+        const res = await listAll(ref(storage, 'cafe-media/images'));
+        const settled = await Promise.allSettled(
+          res.items.map(async (itemRef) => ({
+            name: itemRef.name,
+            url: await getDownloadURL(itemRef),
+          }))
+        );
+        return settled
+          .filter((r): r is PromiseFulfilledResult<StorageImageOption> => r.status === 'fulfilled')
+          .map((r) => r.value);
+      } catch (err) {
+        console.warn('Could not list Firebase Storage images:', err);
+        return [];
+      }
+    })();
+  }
+  return cachedStorageImagesPromise;
+}
+
+function findStorageImageBySlug(images: StorageImageOption[], slug: string): string {
+  return images.find((img) => img.name.toLowerCase().includes(slug.toLowerCase()))?.url || '';
+}
+
 // --- One-Click Starter Catalogue Seeding (Staff-triggered only) ---
 
 export async function seedStarterCatalogues(): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('You must be signed in.');
 
+  const storageImages = await listStorageImages();
   const batch = writeBatch(db);
 
   batch.set(doc(db, 'menuItems', 'starter-life-breakfast'), {
@@ -625,7 +672,7 @@ export async function seedStarterCatalogues(): Promise<void> {
     price: 89,
     description:
       '2 eggs, 2 rashers of bacon, 2 mini cheese grillers, grilled tomato & thick toasted signature homemade bread.',
-    imageUrl: 'https://images.unsplash.com/photo-1533089860892-a7c6f0a88666?auto=format&fit=crop&q=80&w=800',
+    imageUrl: findStorageImageBySlug(storageImages, 'life-breakfast'),
     isPopular: true,
     isSignature: true,
     isVegetarian: false,
@@ -644,7 +691,7 @@ export async function seedStarterCatalogues(): Promise<void> {
     price: 129,
     description:
       'Toasted tortilla wrap filled with sizzling chicken strips, bell peppers, onions, 2 melted cheeses, and Life sauce.',
-    imageUrl: 'https://images.unsplash.com/photo-1599974579688-8dbdd335c77f?auto=format&fit=crop&q=80&w=800',
+    imageUrl: findStorageImageBySlug(storageImages, 'chicken-quesadilla'),
     isPopular: true,
     isSignature: true,
     isVegetarian: false,
@@ -662,7 +709,7 @@ export async function seedStarterCatalogues(): Promise<void> {
     price: 45,
     description:
       'Spiced authentic masala chai infused with a rich double shot of specialty espresso and velvety micro-foamed milk.',
-    imageUrl: 'https://images.unsplash.com/photo-1517701604599-bb29b565090c?auto=format&fit=crop&q=80&w=800',
+    imageUrl: findStorageImageBySlug(storageImages, 'dirty-chai'),
     caffeineLevel: 'high',
     temp: 'both',
     isSignature: true,
@@ -681,7 +728,7 @@ export async function seedStarterCatalogues(): Promise<void> {
     serves: '8 - 10 people',
     description:
       'Selection of mini breakfast quesadillas, sunrise avo toasties, mini bacon buns, and fresh fruit skewers.',
-    imageUrl: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&q=80&w=800',
+    imageUrl: findStorageImageBySlug(storageImages, 'catering-morning-platter'),
     highlights: ['Mini Breakfast Quesadillas', 'Sunrise Avo Toasties', 'Bacon & Cheese Buns', 'Fresh Juices'],
     isActive: true,
     createdBy: uid,
@@ -690,14 +737,14 @@ export async function seedStarterCatalogues(): Promise<void> {
   });
 
   batch.set(doc(db, 'serviceCatalogues', 'starter-main-atrium'), {
-    title: 'Main Café Atrium Venue Hire',
+    title: 'Main Café Atrium',
     serviceType: 'venue',
     price: 1500,
     priceUnit: 'half-day venue hire',
     serves: 'Up to 60 guests',
     description:
       'Acoustic timber-slat architecture with long oak tables, dedicated power points, and free high-speed guest Wi-Fi.',
-    imageUrl: 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&q=80&w=800',
+    imageUrl: findStorageImageBySlug(storageImages, 'venue-preview'),
     highlights: ['Up to 60 Guests', 'Free High-Speed Wi-Fi', 'Barista Coffee Bar Access'],
     isActive: true,
     createdBy: uid,

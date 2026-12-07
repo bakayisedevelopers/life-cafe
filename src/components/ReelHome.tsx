@@ -23,27 +23,22 @@ import {
 import { LifeCafeLogo } from './Logo';
 import { BRAND_PROFILE } from '../data/cafeData';
 import {
-  CATERING_REEL_ITEMS,
-  REEL_FEED_ITEMS,
   ReelCommentSeed,
   ReelFeedItem,
-  VENUE_REEL_ITEMS,
 } from '../data/reelData';
 import {
   fetchLiveCoffeeDrinks,
   fetchLiveMenuItems,
   fetchLiveServiceCatalogues,
+  fetchLiveStorageMedia,
   LiveServiceCatalogue,
+  LiveStorageMedia,
   loadReelComments,
   submitContactMessage,
   submitFunctionBooking,
   submitReelComment,
 } from '../firebase';
 import type { CoffeeDrink, MenuItem } from '../types';
-import cateringPlatterImg from '../assets/images/reel_catering_platter_1796505830495.jpg';
-import venueMainAtriumImg from '../assets/images/venue_main_atrium_1796508920569.jpg';
-import lifeBreakfastImg from '../assets/images/reel_life_breakfast_1796505828843.jpg';
-import signatureDirtyChaiImg from '../assets/images/signature_dirty_chai_1785517600656.jpg';
 
 interface ReelHomeProps {
   mode?: 'home' | 'venue' | 'catering';
@@ -86,127 +81,254 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   const [liveServices, setLiveServices] = useState<LiveServiceCatalogue[]>([]);
   const [liveMenuItems, setLiveMenuItems] = useState<MenuItem[]>([]);
   const [liveDrinks, setLiveDrinks] = useState<CoffeeDrink[]>([]);
+  const [storageMedia, setStorageMedia] = useState<LiveStorageMedia>({
+    videos: [],
+    images: [],
+  });
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
     Promise.all([
       fetchLiveServiceCatalogues(),
       fetchLiveMenuItems(),
       fetchLiveCoffeeDrinks(),
-    ]).then(([services, menus, drinks]) => {
-      if (!active) return;
-      if (services.length > 0) setLiveServices(services);
-      if (menus.length > 0) setLiveMenuItems(menus);
-      if (drinks.length > 0) setLiveDrinks(drinks);
-    });
+      fetchLiveStorageMedia(),
+    ])
+      .then(([services, menus, drinks, media]) => {
+        if (!active) return;
+        setLiveServices(services);
+        setLiveMenuItems(menus);
+        setLiveDrinks(drinks);
+        setStorageMedia(media);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
     };
   }, []);
 
+  const findStorageVideo = (title: string): string | undefined => {
+    const t = title.toLowerCase();
+    const videos = storageMedia.videos;
+    if (!videos.length) return undefined;
+    if (t.includes('life breakfast')) {
+      return videos.find((v) => v.name.toLowerCase().includes('life-breakfast'))?.url;
+    }
+    if (
+      t.includes('dirty chai') &&
+      !t.includes('iced')
+    ) {
+      return videos.find((v) => v.name.toLowerCase().includes('dirty-chai'))?.url;
+    }
+    if (
+      t.includes('fellowship access') ||
+      t.includes('barista coffee station')
+    ) {
+      return videos.find((v) => v.name.toLowerCase().includes('dirty-chai'))?.url;
+    }
+    if (
+      t.includes('double up') ||
+      t.includes('burger & loaded fries')
+    ) {
+      return videos.find((v) => v.name.toLowerCase().includes('double-up-burger'))?.url;
+    }
+    return undefined;
+  };
+
+  const findStorageImage = (title: string): string => {
+    const slug = title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    if (!slug || !storageMedia.images.length) return '';
+    return (
+      storageMedia.images.find((img) => img.name.toLowerCase().includes(slug))?.url ||
+      ''
+    );
+  };
+
   const feedItems = useMemo(() => {
     if (mode === 'venue') {
-      const liveVenues: ReelFeedItem[] = liveServices
+      return liveServices
         .filter((s) => s.serviceType === 'venue' || s.serviceType === 'events')
-        .map((s) => ({
-          id: s.id,
-          kind: 'venue',
-          categoryLabel: s.serviceType === 'events' ? 'Venue · Community Event' : 'Venue · Bookable Space',
-          title: s.title,
-          description: s.description,
-          price: s.price,
-          priceUnit: s.priceUnit || 'custom hire',
-          mediaType: 'image',
-          image: s.imageUrl || venueMainAtriumImg,
-          choices: s.highlights.length > 0
-            ? s.highlights.slice(0, 4).map((h) => ({ label: h, priceDelta: 0 }))
-            : undefined,
-          initialLikes: 42,
-          initialComments: [],
-          orderLabel: 'Reserve Venue Space',
-        }));
-      if (liveVenues.length === 0) return VENUE_REEL_ITEMS;
-      const seen = new Set(liveVenues.map((v) => v.title.trim().toLowerCase()));
-      return [
-        ...liveVenues,
-        ...VENUE_REEL_ITEMS.filter((v) => !seen.has(v.title.trim().toLowerCase())),
-      ];
+        .map((s): ReelFeedItem => {
+          const videoUrl = findStorageVideo(s.title);
+          return {
+            id: s.id,
+            kind: 'venue',
+            categoryLabel:
+              s.serviceType === 'events'
+                ? 'Venue · Community Event'
+                : 'Venue · Bookable Space',
+            title: s.title,
+            description: s.description,
+            price: s.price,
+            priceUnit: s.priceUnit || 'custom hire',
+            mediaType: videoUrl ? 'video' : 'image',
+            videoUrl,
+            image: s.imageUrl || findStorageImage(s.title),
+            choices:
+              s.highlights.length > 0
+                ? s.highlights.slice(0, 4).map((h) => ({ label: h, priceDelta: 0 }))
+                : undefined,
+            initialLikes: 0,
+            initialComments: [],
+            orderLabel: 'Reserve Venue Space',
+          };
+        });
     }
 
     if (mode === 'catering') {
-      const liveCatering: ReelFeedItem[] = liveServices
+      return liveServices
         .filter((s) => s.serviceType === 'catering' || s.serviceType === 'coffee_bar')
-        .map((s) => ({
-          id: s.id,
-          kind: 'catering',
-          categoryLabel: s.serviceType === 'coffee_bar' ? 'Catering · Espresso Bar' : 'Catering · Package',
-          title: s.title,
-          description: s.description,
-          price: s.price,
-          priceUnit: s.priceUnit || 'per person',
-          mediaType: 'image',
-          image: s.imageUrl || cateringPlatterImg,
-          choices: s.highlights.length > 0
-            ? s.highlights.slice(0, 4).map((h) => ({ label: h, priceDelta: 0 }))
-            : undefined,
-          initialLikes: 38,
-          initialComments: [],
-          orderLabel: 'Book Catering Package',
-        }));
-      if (liveCatering.length === 0) return CATERING_REEL_ITEMS;
-      const seen = new Set(liveCatering.map((c) => c.title.trim().toLowerCase()));
-      return [
-        ...liveCatering,
-        ...CATERING_REEL_ITEMS.filter((c) => !seen.has(c.title.trim().toLowerCase())),
-      ];
+        .map((s): ReelFeedItem => {
+          const videoUrl = findStorageVideo(s.title);
+          return {
+            id: s.id,
+            kind: 'catering',
+            categoryLabel:
+              s.serviceType === 'coffee_bar'
+                ? 'Catering · Espresso Bar'
+                : 'Catering · Package',
+            title: s.title,
+            description: s.description,
+            price: s.price,
+            priceUnit: s.priceUnit || 'per person',
+            mediaType: videoUrl ? 'video' : 'image',
+            videoUrl,
+            image: s.imageUrl || findStorageImage(s.title),
+            choices:
+              s.highlights.length > 0
+                ? s.highlights.slice(0, 4).map((h) => ({ label: h, priceDelta: 0 }))
+                : undefined,
+            initialLikes: 0,
+            initialComments: [],
+            orderLabel: 'Book Catering Package',
+          };
+        });
     }
 
-    const liveHomeDishes: ReelFeedItem[] = liveMenuItems.map((item) => ({
-      id: item.id,
-      kind: 'dish',
-      categoryLabel: item.category.replace(/_/g, ' '),
-      title: item.name,
-      description: item.description,
-      price: item.price,
-      mediaType: 'image',
-      image: item.image || lifeBreakfastImg,
-      choices:
-        item.options && item.options.length > 0
-          ? item.options.slice(0, 3).map((opt) => ({ label: opt, priceDelta: 0 }))
-          : undefined,
-      initialLikes: 45,
-      initialComments: [],
-      orderLabel: 'Order Dish',
-      targetTab: 'menu',
-    }));
+    const scoredDishes = liveMenuItems.map((item) => {
+      const videoUrl = findStorageVideo(item.name);
+      const priority =
+        (videoUrl ? 100 : 0) +
+        (item.isSignature ? 20 : 0) +
+        (item.isPopular ? 10 : 0);
+      const reel: ReelFeedItem = {
+        id: item.id,
+        kind: 'dish',
+        categoryLabel: item.category.replace(/_/g, ' '),
+        title: item.name,
+        description: item.description,
+        price: item.price,
+        mediaType: videoUrl ? 'video' : 'image',
+        videoUrl,
+        image: item.image || findStorageImage(item.name),
+        choices:
+          item.options && item.options.length > 0
+            ? item.options.slice(0, 3).map((opt) => ({ label: opt, priceDelta: 0 }))
+            : undefined,
+        initialLikes: 0,
+        initialComments: [],
+        orderLabel: 'Order Dish',
+        targetTab: 'menu',
+      };
+      return { reel, priority };
+    });
 
-    const liveHomeDrinks: ReelFeedItem[] = liveDrinks.map((drink) => ({
-      id: drink.id,
-      kind: 'drink',
-      categoryLabel: drink.isSignature ? 'Signature Drink' : 'Coffee & Drinks',
-      title: drink.name,
-      description: drink.description,
-      price: drink.price,
-      mediaType: 'image',
-      image: drink.image || signatureDirtyChaiImg,
-      choices:
-        drink.flavorNotes.length > 0
-          ? drink.flavorNotes.slice(0, 3).map((note) => ({ label: note, priceDelta: 0 }))
-          : undefined,
-      initialLikes: 52,
-      initialComments: [],
-      orderLabel: 'Order Drink',
-      targetTab: 'drinks',
-    }));
+    const scoredDrinks = liveDrinks.map((drink) => {
+      const videoUrl = findStorageVideo(drink.name);
+      const priority =
+        (videoUrl ? 100 : 0) + (drink.isSignature ? 25 : 5);
+      const reel: ReelFeedItem = {
+        id: drink.id,
+        kind: 'drink',
+        categoryLabel: drink.isSignature ? 'Signature Drink' : 'Coffee & Drinks',
+        title: drink.name,
+        description: drink.description,
+        price: drink.price,
+        mediaType: videoUrl ? 'video' : 'image',
+        videoUrl,
+        image: drink.image || findStorageImage(drink.name),
+        choices:
+          drink.flavorNotes.length > 0
+            ? drink.flavorNotes.slice(0, 3).map((note) => ({ label: note, priceDelta: 0 }))
+            : undefined,
+        initialLikes: 0,
+        initialComments: [],
+        orderLabel: 'Order Drink',
+        targetTab: 'drinks',
+      };
+      return { reel, priority };
+    });
 
-    const liveCombined = [...liveHomeDishes, ...liveHomeDrinks];
-    if (liveCombined.length === 0) return REEL_FEED_ITEMS;
-    const seen = new Set(liveCombined.map((item) => item.title.trim().toLowerCase()));
-    return [
-      ...liveCombined,
-      ...REEL_FEED_ITEMS.filter((item) => !seen.has(item.title.trim().toLowerCase())),
-    ];
-  }, [mode, liveServices, liveMenuItems, liveDrinks]);
+    const featuredVenue = liveServices.find((s) => s.serviceType === 'venue');
+    const featuredCatering = liveServices.find(
+      (s) => s.serviceType === 'catering' || s.serviceType === 'coffee_bar'
+    );
+
+    const serviceHighlights: { reel: ReelFeedItem; priority: number }[] = [];
+    if (featuredVenue) {
+      const videoUrl = findStorageVideo(featuredVenue.title);
+      serviceHighlights.push({
+        priority: 2,
+        reel: {
+          id: `highlight-${featuredVenue.id}`,
+          kind: 'venue',
+          categoryLabel: 'Other Services · Venue',
+          title: featuredVenue.title,
+          description: featuredVenue.description,
+          price: featuredVenue.price,
+          priceUnit: featuredVenue.priceUnit || 'custom hire',
+          mediaType: videoUrl ? 'video' : 'image',
+          videoUrl,
+          image: featuredVenue.imageUrl || findStorageImage(featuredVenue.title),
+          choices:
+            featuredVenue.highlights.length > 0
+              ? featuredVenue.highlights.slice(0, 3).map((h) => ({ label: h, priceDelta: 0 }))
+              : undefined,
+          initialLikes: 0,
+          initialComments: [],
+          orderLabel: 'Explore Venue Reel',
+          targetTab: 'venue',
+        },
+      });
+    }
+    if (featuredCatering) {
+      const videoUrl = findStorageVideo(featuredCatering.title);
+      serviceHighlights.push({
+        priority: 1,
+        reel: {
+          id: `highlight-${featuredCatering.id}`,
+          kind: 'catering',
+          categoryLabel: 'Other Services · Catering',
+          title: featuredCatering.title,
+          description: featuredCatering.description,
+          price: featuredCatering.price,
+          priceUnit: featuredCatering.priceUnit || 'per person',
+          mediaType: videoUrl ? 'video' : 'image',
+          videoUrl,
+          image: featuredCatering.imageUrl || findStorageImage(featuredCatering.title),
+          choices:
+            featuredCatering.highlights.length > 0
+              ? featuredCatering.highlights.slice(0, 3).map((h) => ({ label: h, priceDelta: 0 }))
+              : undefined,
+          initialLikes: 0,
+          initialComments: [],
+          orderLabel: 'Explore Catering Reel',
+          targetTab: 'catering',
+        },
+      });
+    }
+
+    return [...scoredDrinks, ...scoredDishes, ...serviceHighlights]
+      .sort((a, b) => b.priority - a.priority)
+      .map((entry) => entry.reel);
+  }, [mode, liveServices, liveMenuItems, liveDrinks, storageMedia]);
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -234,13 +356,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   const [orderedToast, setOrderedToast] = useState<{ title: string; price: number } | null>(null);
 
   const [commentItem, setCommentItem] = useState<ReelFeedItem | null>(null);
-  const [commentsByReel, setCommentsByReel] = useState<Record<string, ReelCommentSeed[]>>(() => {
-    const initial: Record<string, ReelCommentSeed[]> = {};
-    for (const item of [...REEL_FEED_ITEMS, ...VENUE_REEL_ITEMS, ...CATERING_REEL_ITEMS]) {
-      initial[item.id] = item.initialComments;
-    }
-    return initial;
-  });
+  const [commentsByReel, setCommentsByReel] = useState<Record<string, ReelCommentSeed[]>>({});
   const [commentAuthor, setCommentAuthor] = useState('');
   const [commentText, setCommentText] = useState('');
   const [commentSubmitting, setCommentSubmitting] = useState(false);
@@ -539,6 +655,10 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   }, [activeIndex, pausedMap, feedItems]);
 
   useEffect(() => {
+    if (!activeItem) {
+      setIsDescTruncated(false);
+      return;
+    }
     const checkTruncation = () => {
       const el = descRef.current;
       if (!el || expandedDescIds[activeItem.id]) return;
@@ -550,7 +670,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
       cancelAnimationFrame(frameId);
       window.removeEventListener('resize', checkTruncation);
     };
-  }, [activeItem.id, activeItem.description, expandedDescIds, mode]);
+  }, [activeItem?.id, activeItem?.description, expandedDescIds, mode]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -568,26 +688,27 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   }, [activeIndex, menuOpen, commentItem, askItem, bookingItem, wifiPopoverOpen, feedItems.length]);
 
   useEffect(() => {
-    if (!commentItem) return;
+    const targetReelId = commentItem?.id || activeItem?.id;
+    if (!targetReelId) return;
     let cancelled = false;
-    loadReelComments(commentItem.id)
+    loadReelComments(targetReelId)
       .then((remote) => {
-        if (cancelled || !remote.length) return;
+        if (cancelled) return;
         setCommentsByReel((prev) => {
-          const existing = prev[commentItem.id] || commentItem.initialComments;
+          const existing = prev[targetReelId] || [];
           const existingIds = new Set(existing.map((c) => c.id));
           const merged = [
             ...remote.filter((r) => !existingIds.has(r.id)),
             ...existing,
           ];
-          return { ...prev, [commentItem.id]: merged };
+          return { ...prev, [targetReelId]: merged };
         });
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [commentItem]);
+  }, [commentItem?.id, activeItem?.id]);
 
   const scrollToIndex = (index: number) => {
     const targetItem = feedItems[index];
@@ -814,11 +935,13 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   return (
     <div className="fixed inset-0 w-full h-full bg-zinc-950 text-white overflow-hidden overscroll-none select-none">
       {/* Ambient Desktop Backdrop */}
-      <div
-        className="hidden md:block absolute inset-0 bg-cover bg-center opacity-25 blur-3xl scale-110 transition-all duration-500 pointer-events-none"
-        style={{ backgroundImage: `url(${activeItem.image})` }}
-        aria-hidden="true"
-      />
+      {activeItem?.image && (
+        <div
+          className="hidden md:block absolute inset-0 bg-cover bg-center opacity-25 blur-3xl scale-110 transition-all duration-500 pointer-events-none"
+          style={{ backgroundImage: `url(${activeItem.image})` }}
+          aria-hidden="true"
+        />
+      )}
       <div
         className="hidden md:block absolute inset-0 bg-gradient-to-b from-black/70 via-black/50 to-black/80 pointer-events-none"
         aria-hidden="true"
@@ -932,121 +1055,147 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
       {/* Centered Vertical Reel Stage */}
       <div className="relative z-10 w-full h-full flex items-center justify-center">
         <div className="relative w-full h-full md:h-[94dvh] md:max-w-[480px] lg:max-w-[520px] md:rounded-3xl md:border md:border-white/15 md:shadow-2xl overflow-hidden bg-black">
-          {/* Scroll-Snap Media Track: ONLY Images & Videos Move on Swipe Up/Down */}
-          <div
-            ref={scrollRef}
-            className="absolute inset-0 w-full h-full overflow-y-scroll overscroll-y-contain snap-y snap-mandatory no-scrollbar"
-          >
-            {feedItems.map((item, idx) => {
-              const isActive = idx === activeIndex;
-              const isVideo =
-                item.mediaType === 'video' && item.videoUrl && !videoErrorMap[item.id];
-
-              return (
-                <article
-                  key={item.id}
-                  ref={(el) => {
-                    slideRefs.current[item.id] = el;
-                  }}
-                  data-index={idx}
-                  className="relative w-full h-full snap-start snap-always shrink-0 overflow-hidden bg-zinc-900"
-                >
-                  {isVideo ? (
-                    <div
-                      className="w-full h-full cursor-pointer"
-                      onClick={() => handleToggleVideoPlay(item.id)}
-                    >
-                      <video
-                        ref={(el) => {
-                          videoRefs.current[item.id] = el;
-                        }}
-                        src={item.videoUrl}
-                        poster={item.image}
-                        playsInline
-                        loop
-                        muted={isMuted}
-                        autoPlay={isActive}
-                        onError={() =>
-                          setVideoErrorMap((prev) => ({ ...prev, [item.id]: true }))
-                        }
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  ) : imgErrorMap[item.id] ? (
-                    <div className="w-full h-full bg-gradient-to-br from-zinc-800 via-zinc-900 to-black flex flex-col items-center justify-center gap-3 p-8 text-center">
-                      <Coffee className="w-12 h-12 text-zinc-400" />
-                      <p className="font-serif text-xl text-zinc-200">{item.title}</p>
-                    </div>
-                  ) : (
-                    <img
-                      src={item.image}
-                      alt={item.title}
-                      referrerPolicy="no-referrer"
-                      onError={() =>
-                        setImgErrorMap((prev) => ({ ...prev, [item.id]: true }))
-                      }
-                      className="w-full h-full object-cover"
-                    />
-                  )}
-                </article>
-              );
-            })}
-          </div>
-
-          {/* Stationary Top & Bottom Contrast Scrims */}
-          <div
-            className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 via-black/25 to-transparent pointer-events-none z-10"
-            aria-hidden="true"
-          />
-          <div
-            className="absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black/95 via-black/65 to-transparent pointer-events-none z-10"
-            aria-hidden="true"
-          />
-
-          {/* Stationary Video Playback / Mute Controls */}
-          {activeItem.mediaType === 'video' &&
-            activeItem.videoUrl &&
-            !videoErrorMap[activeItem.id] && (
-              <div className="absolute top-16 right-4 z-20 flex items-center gap-2">
+          {loading && feedItems.length === 0 ? (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-8 text-center bg-zinc-950">
+              <LifeCafeLogo size="lg" inverted className="h-12 w-auto animate-pulse" />
+              <p className="text-xs font-mono uppercase tracking-widest text-zinc-400">
+                Loading live café reels...
+              </p>
+            </div>
+          ) : feedItems.length === 0 ? (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-8 text-center bg-zinc-950">
+              <Coffee className="w-10 h-10 text-zinc-500" />
+              <h2 className="font-serif text-xl font-bold text-white">
+                No {mode === 'home' ? 'reel items' : `${mode} items`} published yet
+              </h2>
+              <p className="text-xs text-zinc-400 max-w-xs">
+                Items published in the Life Café Staff Portal will appear here automatically.
+              </p>
+              {mode !== 'home' && (
                 <button
-                  onClick={() => handleToggleVideoPlay(activeItem.id)}
-                  className="min-h-[40px] min-w-[40px] p-2 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition-colors"
-                  aria-label={pausedMap[activeItem.id] ? 'Play video' : 'Pause video'}
+                  onClick={() => handleNavJump('home')}
+                  className="mt-2 px-4 py-2 rounded-xl bg-white text-black text-xs font-bold"
                 >
-                  {pausedMap[activeItem.id] ? (
-                    <Play className="w-4 h-4 fill-white" />
-                  ) : (
-                    <Pause className="w-4 h-4" />
-                  )}
+                  Back to Home Reel
                 </button>
-                <button
-                  onClick={() => setIsMuted((m) => !m)}
-                  className="min-h-[40px] min-w-[40px] p-2 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition-colors"
-                  aria-label={isMuted ? 'Unmute video' : 'Mute video'}
-                >
-                  {isMuted ? (
-                    <VolumeX className="w-4 h-4" />
-                  ) : (
-                    <Volume2 className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
-            )}
-
-          {/* Stationary Bottom UI Layer (Left Info Stack + Right Vertical Icon Rail + Footer Links) */}
-          {(() => {
-            const computedPrice = getComputedPrice(activeItem);
-            const isLiked = !!likedIds[activeItem.id];
-            const likeCount = activeItem.initialLikes + (isLiked ? 1 : 0);
-            const commentCount = (
-              commentsByReel[activeItem.id] || activeItem.initialComments
-            ).length;
-
-            return (
+              )}
+            </div>
+          ) : (
+            <>
+              {/* Scroll-Snap Media Track: ONLY Images & Videos Move on Swipe Up/Down */}
               <div
-                ref={overlayRef}
-                className="absolute inset-x-0 bottom-0 z-20 px-4 sm:px-5 pb-4 pt-6 flex flex-col gap-3 pointer-events-none"
+                ref={scrollRef}
+                className="absolute inset-0 w-full h-full overflow-y-scroll overscroll-y-contain snap-y snap-mandatory no-scrollbar"
               >
+                {feedItems.map((item, idx) => {
+                  const isActive = idx === activeIndex;
+                  const isVideo =
+                    item.mediaType === 'video' && item.videoUrl && !videoErrorMap[item.id];
+
+                  return (
+                    <article
+                      key={item.id}
+                      ref={(el) => {
+                        slideRefs.current[item.id] = el;
+                      }}
+                      data-index={idx}
+                      className="relative w-full h-full snap-start snap-always shrink-0 overflow-hidden bg-zinc-900"
+                    >
+                      {isVideo ? (
+                        <div
+                          className="w-full h-full cursor-pointer"
+                          onClick={() => handleToggleVideoPlay(item.id)}
+                        >
+                          <video
+                            ref={(el) => {
+                              videoRefs.current[item.id] = el;
+                            }}
+                            src={item.videoUrl}
+                            poster={item.image || undefined}
+                            playsInline
+                            loop
+                            muted={isMuted}
+                            autoPlay={isActive}
+                            onError={() =>
+                              setVideoErrorMap((prev) => ({ ...prev, [item.id]: true }))
+                            }
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      ) : !item.image || imgErrorMap[item.id] ? (
+                        <div className="w-full h-full bg-gradient-to-br from-zinc-800 via-zinc-900 to-black flex flex-col items-center justify-center gap-3 p-8 text-center">
+                          <Coffee className="w-12 h-12 text-zinc-400" />
+                          <p className="font-serif text-xl text-zinc-200">{item.title}</p>
+                        </div>
+                      ) : (
+                        <img
+                          src={item.image}
+                          alt={item.title}
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setImgErrorMap((prev) => ({ ...prev, [item.id]: true }))
+                          }
+                          className="w-full h-full object-cover"
+                        />
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+
+              {/* Stationary Top & Bottom Contrast Scrims */}
+              <div
+                className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 via-black/25 to-transparent pointer-events-none z-10"
+                aria-hidden="true"
+              />
+              <div
+                className="absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black/95 via-black/65 to-transparent pointer-events-none z-10"
+                aria-hidden="true"
+              />
+
+              {/* Stationary Video Playback / Mute Controls */}
+              {activeItem &&
+                activeItem.mediaType === 'video' &&
+                activeItem.videoUrl &&
+                !videoErrorMap[activeItem.id] && (
+                  <div className="absolute top-16 right-4 z-20 flex items-center gap-2">
+                    <button
+                      onClick={() => handleToggleVideoPlay(activeItem.id)}
+                      className="min-h-[40px] min-w-[40px] p-2 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition-colors"
+                      aria-label={pausedMap[activeItem.id] ? 'Play video' : 'Pause video'}
+                    >
+                      {pausedMap[activeItem.id] ? (
+                        <Play className="w-4 h-4 fill-white" />
+                      ) : (
+                        <Pause className="w-4 h-4" />
+                      )}
+                    </button>
+                    <button
+                      onClick={() => setIsMuted((m) => !m)}
+                      className="min-h-[40px] min-w-[40px] p-2 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition-colors"
+                      aria-label={isMuted ? 'Unmute video' : 'Mute video'}
+                    >
+                      {isMuted ? (
+                        <VolumeX className="w-4 h-4" />
+                      ) : (
+                        <Volume2 className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                )}
+
+              {/* Stationary Bottom UI Layer (Left Info Stack + Right Vertical Icon Rail + Footer Links) */}
+              {activeItem && (() => {
+                const computedPrice = getComputedPrice(activeItem);
+                const isLiked = !!likedIds[activeItem.id];
+                const likeCount = activeItem.initialLikes + (isLiked ? 1 : 0);
+                const commentCount = (commentsByReel[activeItem.id] || []).length;
+
+                return (
+                  <div
+                    ref={overlayRef}
+                    className="absolute inset-x-0 bottom-0 z-20 px-4 sm:px-5 pb-4 pt-6 flex flex-col gap-3 pointer-events-none"
+                  >
                 <div className="flex items-end justify-between gap-3">
                   {/* Bottom-Left Column: Category, Name, Price, Description, Choices, CTA */}
                   <div className="flex-1 min-w-0 space-y-2 pointer-events-auto">
@@ -1288,13 +1437,15 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
               </div>
             );
           })()}
+            </>
+          )}
         </div>
 
         {/* Desktop Up / Down Reel Controls */}
         <div className="hidden md:flex flex-col items-center gap-3 ml-5">
           <button
             onClick={() => scrollToIndex(Math.max(0, activeIndex - 1))}
-            disabled={activeIndex === 0}
+            disabled={feedItems.length === 0 || activeIndex === 0}
             className="min-h-[44px] min-w-[44px] p-2.5 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30 border border-white/15 text-white flex items-center justify-center transition-colors"
             aria-label="Previous reel item"
           >
@@ -1320,7 +1471,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
             onClick={() =>
               scrollToIndex(Math.min(feedItems.length - 1, activeIndex + 1))
             }
-            disabled={activeIndex === feedItems.length - 1}
+            disabled={feedItems.length === 0 || activeIndex >= feedItems.length - 1}
             className="min-h-[44px] min-w-[44px] p-2.5 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30 border border-white/15 text-white flex items-center justify-center transition-colors"
             aria-label="Next reel item"
           >

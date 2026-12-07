@@ -17,6 +17,7 @@ import {
   updateServiceCatalogue,
 } from '../firebase';
 import type { ServiceCatalogueRecord, ServiceType } from '../types';
+import { StorageImagePicker } from './StorageImagePicker';
 
 interface ServicesManagerProps {
   services: ServiceCatalogueRecord[];
@@ -439,18 +440,10 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-zinc-800 mb-1">
-                  Image URL (optional)
-                </label>
-                <input
-                  type="url"
-                  value={form.imageUrl}
-                  onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-                  placeholder="https://images.unsplash.com/..."
-                  className="w-full px-3.5 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:outline-none focus:border-zinc-900"
-                />
-              </div>
+              <StorageImagePicker
+                value={form.imageUrl}
+                onChange={(url) => setForm({ ...form, imageUrl: url })}
+              />
 
               <button
                 type="button"

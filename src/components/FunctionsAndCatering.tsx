@@ -11,7 +11,6 @@ import {
   Wifi,
   PhoneCall
 } from 'lucide-react';
-import { CATERING_PACKAGES } from '../data/menuData';
 import { BRAND_PROFILE } from '../data/cafeData';
 import { ZebraHeaderBorder, ZebraDivider } from './ZebraBorder';
 import { fetchLiveServiceCatalogues, LiveServiceCatalogue, submitFunctionBooking } from '../firebase';
@@ -34,21 +33,27 @@ export const FunctionsAndCatering: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [liveServices, setLiveServices] = useState<LiveServiceCatalogue[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    fetchLiveServiceCatalogues().then((services) => {
-      if (active && services.length > 0) {
-        setLiveServices(services);
-      }
-    });
+    setLoading(true);
+    fetchLiveServiceCatalogues()
+      .then((services) => {
+        if (active) {
+          setLiveServices(services);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
     };
   }, []);
 
   const allCateringPackages: CateringOption[] = useMemo(() => {
-    const liveCatering: CateringOption[] = liveServices
+    return liveServices
       .filter((s) => s.serviceType === 'catering' || s.serviceType === 'coffee_bar')
       .map((s) => ({
         id: s.id,
@@ -58,12 +63,6 @@ export const FunctionsAndCatering: React.FC = () => {
         description: s.description,
         popularItems: s.highlights.length > 0 ? s.highlights : ['Custom Café Service'],
       }));
-    if (liveCatering.length === 0) return CATERING_PACKAGES;
-    const seenNames = new Set(liveCatering.map((c) => c.name.trim().toLowerCase()));
-    const remainingStatic = CATERING_PACKAGES.filter(
-      (pkg) => !seenNames.has(pkg.name.trim().toLowerCase())
-    );
-    return [...liveCatering, ...remainingStatic];
   }, [liveServices]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -147,61 +146,79 @@ export const FunctionsAndCatering: React.FC = () => {
             Select packages to add to your function booking form below.
           </p>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {allCateringPackages.map((pkg) => {
-              const isSelected = formData.selectedPlatters.includes(pkg.id);
-              return (
+          {loading ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {[1, 2, 3].map((n) => (
                 <div
-                  key={pkg.id}
-                  onClick={() => togglePlatter(pkg.id)}
-                  className={`p-6 rounded-2xl bg-white border transition-all cursor-pointer flex flex-col justify-between ${
-                    isSelected 
-                      ? 'border-black bg-zinc-50 ring-2 ring-black shadow-md' 
-                      : 'border-zinc-200 hover:border-zinc-400 shadow-sm'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[10px] font-mono text-zinc-900 uppercase font-black">
-                        {pkg.serves}
-                      </span>
-                      {isSelected && (
-                        <span className="px-2 py-0.5 rounded-full bg-black text-white font-black text-[10px]">
-                          Selected
-                        </span>
-                      )}
-                    </div>
-
-                    <h3 className="text-lg font-bold text-zinc-900 mb-2">{pkg.name}</h3>
-                    <p className="text-xs text-zinc-600 mb-4 leading-relaxed font-sans">{pkg.description}</p>
-
-                    <div className="space-y-1">
-                      <p className="text-[10px] font-mono uppercase text-zinc-500 font-bold">Includes:</p>
-                      {pkg.popularItems.map((item, idx) => (
-                        <div key={idx} className="flex items-center gap-1.5 text-xs text-zinc-700 font-sans">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span>{item}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="pt-4 mt-4 border-t border-zinc-100 flex items-center justify-between">
+                  key={n}
+                  className="h-64 rounded-2xl bg-white border border-zinc-200 animate-pulse"
+                />
+              ))}
+            </div>
+          ) : allCateringPackages.length === 0 ? (
+            <div className="p-8 rounded-2xl bg-white border border-zinc-200 text-center">
+              <p className="text-sm font-bold text-zinc-900">No active catering packages published yet</p>
+              <p className="text-xs text-zinc-600 mt-1">
+                Submit a custom request below and our team will tailor a catering quote for your group.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {allCateringPackages.map((pkg) => {
+                const isSelected = formData.selectedPlatters.includes(pkg.id);
+                return (
+                  <div
+                    key={pkg.id}
+                    onClick={() => togglePlatter(pkg.id)}
+                    className={`p-6 rounded-2xl bg-white border transition-all cursor-pointer flex flex-col justify-between ${
+                      isSelected 
+                        ? 'border-black bg-zinc-50 ring-2 ring-black shadow-md' 
+                        : 'border-zinc-200 hover:border-zinc-400 shadow-sm'
+                    }`}
+                  >
                     <div>
-                      <span className="text-[10px] text-zinc-500 font-mono">Est. Price</span>
-                      <p className="text-base font-black text-zinc-900">R{pkg.pricePerPerson} / person</p>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-[10px] font-mono text-zinc-900 uppercase font-black">
+                          {pkg.serves}
+                        </span>
+                        {isSelected && (
+                          <span className="px-2 py-0.5 rounded-full bg-black text-white font-black text-[10px]">
+                            Selected
+                          </span>
+                        )}
+                      </div>
+
+                      <h3 className="text-lg font-bold text-zinc-900 mb-2">{pkg.name}</h3>
+                      <p className="text-xs text-zinc-600 mb-4 leading-relaxed font-sans">{pkg.description}</p>
+
+                      <div className="space-y-1">
+                        <p className="text-[10px] font-mono uppercase text-zinc-500 font-bold">Includes:</p>
+                        {pkg.popularItems.map((item, idx) => (
+                          <div key={idx} className="flex items-center gap-1.5 text-xs text-zinc-700 font-sans">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>{item}</span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
 
-                    <button className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
-                      isSelected ? 'bg-black text-white' : 'bg-zinc-100 text-zinc-800 border border-zinc-200'
-                    }`}>
-                      {isSelected ? 'Remove' : 'Select'}
-                    </button>
+                    <div className="pt-4 mt-4 border-t border-zinc-100 flex items-center justify-between">
+                      <div>
+                        <span className="text-[10px] text-zinc-500 font-mono">Est. Price</span>
+                        <p className="text-base font-black text-zinc-900">R{pkg.pricePerPerson} / person</p>
+                      </div>
+
+                      <button className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
+                        isSelected ? 'bg-black text-white' : 'bg-zinc-100 text-zinc-800 border border-zinc-200'
+                      }`}>
+                        {isSelected ? 'Remove' : 'Select'}
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <ZebraDivider label="BOOK A FUNCTION OR INQUIRE" />

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { createMenuItem, deleteMenuItem, updateMenuItem } from '../firebase';
 import type { MenuCategory, MenuItemRecord } from '../types';
+import { StorageImagePicker } from './StorageImagePicker';
 
 interface MenuManagerProps {
   items: MenuItemRecord[];
@@ -541,18 +542,10 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-zinc-800 mb-1">
-                  Image URL (optional)
-                </label>
-                <input
-                  type="url"
-                  value={form.imageUrl}
-                  onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-                  placeholder="https://..."
-                  className="w-full px-3.5 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:outline-none focus:border-zinc-900"
-                />
-              </div>
+              <StorageImagePicker
+                value={form.imageUrl}
+                onChange={(url) => setForm({ ...form, imageUrl: url })}
+              />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>

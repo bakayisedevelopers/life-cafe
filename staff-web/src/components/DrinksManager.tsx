@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { createCoffeeDrink, deleteCoffeeDrink, updateCoffeeDrink } from '../firebase';
 import type { CoffeeDrinkRecord } from '../types';
+import { StorageImagePicker } from './StorageImagePicker';
 
 interface DrinksManagerProps {
   drinks: CoffeeDrinkRecord[];
@@ -625,18 +626,10 @@ export const DrinksManager: React.FC<DrinksManagerProps> = ({ drinks, onRefresh 
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-zinc-800 mb-1">
-                  Image URL (optional)
-                </label>
-                <input
-                  type="url"
-                  value={form.imageUrl}
-                  onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-                  placeholder="https://..."
-                  className="w-full px-3.5 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:outline-none focus:border-zinc-900"
-                />
-              </div>
+              <StorageImagePicker
+                value={form.imageUrl}
+                onChange={(url) => setForm({ ...form, imageUrl: url })}
+              />
 
               <button
                 type="button"

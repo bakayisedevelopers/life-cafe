@@ -9,12 +9,18 @@ import {
   getDocs,
   getFirestore,
   limit,
-  orderBy,
   query,
   serverTimestamp,
   where,
   type Firestore,
 } from 'firebase/firestore';
+import {
+  getDownloadURL,
+  getStorage,
+  listAll,
+  ref,
+  type FirebaseStorage,
+} from 'firebase/storage';
 import { CategoryType, CoffeeDrink, InquiryBasketItem, MenuItem } from './types';
 
 const firebaseConfig = {
@@ -32,12 +38,14 @@ const isFirebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.pro
 let app: FirebaseApp | null = null;
 let db: Firestore | null = null;
 let auth: Auth | null = null;
+let storage: FirebaseStorage | null = null;
 
 if (isFirebaseConfigured) {
   try {
     app = initializeApp(firebaseConfig);
     db = getFirestore(app);
     auth = getAuth(app);
+    storage = getStorage(app);
 
     if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
       isSupported()
@@ -55,12 +63,13 @@ if (isFirebaseConfigured) {
     app = null;
     db = null;
     auth = null;
+    storage = null;
   }
 } else {
   console.warn('[AI Studio] Firebase env vars not configured — using in-memory fallback.');
 }
 
-export { app, db, auth };
+export { app, db, auth, storage };
 
 // In-memory fallback store when Firebase is not configured
 const memoryStore = {
@@ -395,6 +404,19 @@ export interface ReelCommentRecord {
   timeLabel: string;
 }
 
+function formatRelativeTime(ms: number): string {
+  if (!ms) return 'Just now';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return `${diffDay}d ago`;
+  return `${Math.floor(diffDay / 7)}w ago`;
+}
+
 export async function loadReelComments(reelId: string): Promise<ReelCommentRecord[]> {
   const cleanReelId = ID_PATTERN.test(reelId.trim())
     ? reelId.trim().slice(0, 100)
@@ -410,22 +432,25 @@ export async function loadReelComments(reelId: string): Promise<ReelCommentRecor
     const q = query(
       collection(db, path),
       where('reelId', '==', cleanReelId),
-      orderBy('createdAt', 'desc'),
-      limit(25)
+      limit(50)
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => {
-      const data = d.data();
-      return {
-        id: d.id,
-        reelId: String(data.reelId || cleanReelId),
-        author: String(data.author || 'Guest'),
-        text: String(data.text || ''),
-        timeLabel: 'Just now',
-      };
-    });
+    return snap.docs
+      .sort((a, b) => getMillis(b.data().createdAt) - getMillis(a.data().createdAt))
+      .slice(0, 25)
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          reelId: String(data.reelId || cleanReelId),
+          author: String(data.author || 'Guest'),
+          text: String(data.text || ''),
+          timeLabel: formatRelativeTime(getMillis(data.createdAt)),
+        };
+      });
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
+    console.warn('Could not load reel comments:', error);
+    return [];
   }
 }
 
@@ -487,6 +512,79 @@ function getMillis(val: unknown): number {
   return 0;
 }
 
+function isStorageUrl(url?: string): boolean {
+  return Boolean(url && url.includes('firebasestorage.googleapis.com'));
+}
+
+function deduplicateByTitle<T extends { id: string }>(
+  items: T[],
+  getTitle: (item: T) => string,
+  getImage: (item: T) => string | undefined
+): T[] {
+  const byTitle = new Map<string, T>();
+  for (const item of items) {
+    const key = getTitle(item)
+      .trim()
+      .toLowerCase()
+      .replace(/\s+venue\s+hire$/, '');
+    if (!key) continue;
+    const existing = byTitle.get(key);
+    if (!existing) {
+      byTitle.set(key, item);
+      continue;
+    }
+    const itemIsBetter =
+      (isStorageUrl(getImage(item)) && !isStorageUrl(getImage(existing))) ||
+      (!item.id.startsWith('starter-') && existing.id.startsWith('starter-'));
+    if (itemIsBetter) {
+      byTitle.set(key, item);
+    }
+  }
+  return Array.from(byTitle.values());
+}
+
+export interface StorageMediaFile {
+  name: string;
+  url: string;
+}
+
+export interface LiveStorageMedia {
+  videos: StorageMediaFile[];
+  images: StorageMediaFile[];
+}
+
+let cachedStorageMediaPromise: Promise<LiveStorageMedia> | null = null;
+
+async function listStoragePrefix(prefix: string): Promise<StorageMediaFile[]> {
+  if (!storage) return [];
+  try {
+    const listRes = await listAll(ref(storage, prefix));
+    const settled = await Promise.allSettled(
+      listRes.items.map(async (itemRef) => ({
+        name: itemRef.name,
+        url: await getDownloadURL(itemRef),
+      }))
+    );
+    return settled
+      .filter((r): r is PromiseFulfilledResult<StorageMediaFile> => r.status === 'fulfilled')
+      .map((r) => r.value);
+  } catch (err) {
+    console.warn(`Could not list Firebase Storage folder "${prefix}":`, err);
+    return [];
+  }
+}
+
+export async function fetchLiveStorageMedia(): Promise<LiveStorageMedia> {
+  if (!storage) return { videos: [], images: [] };
+  if (!cachedStorageMediaPromise) {
+    cachedStorageMediaPromise = Promise.all([
+      listStoragePrefix('cafe-media/videos'),
+      listStoragePrefix('cafe-media/images'),
+    ]).then(([videos, images]) => ({ videos, images }));
+  }
+  return cachedStorageMediaPromise;
+}
+
 export async function fetchLiveMenuItems(): Promise<MenuItem[]> {
   if (!db) return [];
   try {
@@ -496,7 +594,7 @@ export async function fetchLiveMenuItems(): Promise<MenuItem[]> {
       limit(100)
     );
     const snap = await getDocs(q);
-    return snap.docs
+    const items = snap.docs
       .sort((a, b) => getMillis(b.data().createdAt) - getMillis(a.data().createdAt))
       .map((d) => {
         const data = d.data();
@@ -517,6 +615,11 @@ export async function fetchLiveMenuItems(): Promise<MenuItem[]> {
             : undefined,
         };
       });
+    return deduplicateByTitle(
+      items,
+      (i) => i.name,
+      (i) => i.image
+    );
   } catch (err) {
     console.warn('Could not load live menuItems:', err);
     return [];
@@ -532,7 +635,7 @@ export async function fetchLiveCoffeeDrinks(): Promise<CoffeeDrink[]> {
       limit(100)
     );
     const snap = await getDocs(q);
-    return snap.docs
+    const drinks = snap.docs
       .sort((a, b) => getMillis(b.data().createdAt) - getMillis(a.data().createdAt))
       .map((d) => {
         const data = d.data();
@@ -548,6 +651,11 @@ export async function fetchLiveCoffeeDrinks(): Promise<CoffeeDrink[]> {
           flavorNotes: Array.isArray(data.flavorNotes) ? data.flavorNotes.map(String) : [],
         };
       });
+    return deduplicateByTitle(
+      drinks,
+      (d) => d.name,
+      (d) => d.image
+    );
   } catch (err) {
     console.warn('Could not load live coffeeDrinks:', err);
     return [];
@@ -563,7 +671,7 @@ export async function fetchLiveServiceCatalogues(): Promise<LiveServiceCatalogue
       limit(100)
     );
     const snap = await getDocs(q);
-    return snap.docs
+    const services = snap.docs
       .sort((a, b) => getMillis(b.data().createdAt) - getMillis(a.data().createdAt))
       .map((d) => {
         const data = d.data();
@@ -579,6 +687,11 @@ export async function fetchLiveServiceCatalogues(): Promise<LiveServiceCatalogue
           highlights: Array.isArray(data.highlights) ? data.highlights.map(String) : [],
         };
       });
+    return deduplicateByTitle(
+      services,
+      (s) => s.title,
+      (s) => s.imageUrl
+    );
   } catch (err) {
     console.warn('Could not load live serviceCatalogues:', err);
     return [];

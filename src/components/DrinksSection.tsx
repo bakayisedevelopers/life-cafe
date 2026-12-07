@@ -11,10 +11,8 @@ import {
   Zap,
   ShoppingBag
 } from 'lucide-react';
-import { COFFEE_DRINKS } from '../data/menuData';
 import { CoffeeDrink } from '../types';
 import { ZebraHeaderBorder, ZebraDivider } from './ZebraBorder';
-import signatureDirtyChaiImg from '../assets/images/signature_dirty_chai_1785517600656.jpg';
 import { fetchLiveCoffeeDrinks } from '../firebase';
 
 interface DrinksSectionProps {
@@ -30,39 +28,47 @@ export const DrinksSection: React.FC<DrinksSectionProps> = ({ onAddToBasket }) =
   const [quizCaffeine, setQuizCaffeine] = useState<'high' | 'medium' | 'decaf'>('high');
   const [quizMilk, setQuizMilk] = useState<'steamed' | 'spiced' | 'black'>('spiced');
   const [liveDrinks, setLiveDrinks] = useState<CoffeeDrink[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    fetchLiveCoffeeDrinks().then((drinks) => {
-      if (active && drinks.length > 0) {
-        setLiveDrinks(drinks);
-      }
-    });
+    setLoading(true);
+    fetchLiveCoffeeDrinks()
+      .then((drinks) => {
+        if (active) {
+          setLiveDrinks(drinks);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
     };
   }, []);
 
-  const allDrinks = useMemo(() => {
-    if (liveDrinks.length === 0) return COFFEE_DRINKS;
-    const seenNames = new Set(liveDrinks.map((d) => d.name.trim().toLowerCase()));
-    const remainingStatic = COFFEE_DRINKS.filter(
-      (drink) => !seenNames.has(drink.name.trim().toLowerCase())
+  const allDrinks = liveDrinks;
+
+  const featuredDrink = useMemo(() => {
+    return (
+      allDrinks.find((d) => d.name.toLowerCase().includes('dirty chai')) ||
+      allDrinks.find((d) => d.isSignature) ||
+      allDrinks[0]
     );
-    return [...liveDrinks, ...remainingStatic];
-  }, [liveDrinks]);
+  }, [allDrinks]);
 
   const recommendedDrink = React.useMemo(() => {
+    if (allDrinks.length === 0) return undefined;
     if (quizMilk === 'spiced') {
-      return allDrinks.find(d => d.id === 'dirty-chai' || d.name.toLowerCase().includes('dirty chai')) || allDrinks[0];
+      return allDrinks.find(d => d.name.toLowerCase().includes('dirty chai')) || allDrinks[0];
     }
     if (quizTemp === 'iced') {
-      return allDrinks.find(d => d.temp === 'iced') || allDrinks[4] || allDrinks[0];
+      return allDrinks.find(d => d.temp === 'iced' || d.temp === 'both') || allDrinks[0];
     }
     if (quizCaffeine === 'high') {
-      return allDrinks.find(d => d.id === 'flat-white' || d.caffeineLevel === 'high') || allDrinks[2] || allDrinks[0];
+      return allDrinks.find(d => d.caffeineLevel === 'high') || allDrinks[0];
     }
-    return allDrinks.find(d => d.id === 'cappuccino-superpower') || allDrinks[1] || allDrinks[0];
+    return allDrinks.find(d => d.name.toLowerCase().includes('cappuccino')) || allDrinks[0];
   }, [allDrinks, quizTemp, quizCaffeine, quizMilk]);
 
   const filteredDrinks = allDrinks.filter(d => {
@@ -111,37 +117,50 @@ export const DrinksSection: React.FC<DrinksSectionProps> = ({ onAddToBasket }) =
               </div>
             </div>
 
-            {/* Featured Dirty Chai Highlight Card */}
+            {/* Featured Drink Highlight Card */}
             <div className="lg:col-span-5 relative">
-              <div className="rounded-2xl bg-zinc-900 text-white border border-zinc-800 p-4 shadow-xl relative overflow-hidden">
-                <div className="relative h-56 rounded-xl overflow-hidden mb-3 bg-black">
-                  <img
-                    src={signatureDirtyChaiImg}
-                    alt="Signature Dirty Chai"
-                    className="w-full h-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
-                  <div className="absolute top-2 right-2 px-3 py-1 rounded-full bg-white text-black font-extrabold text-xs">
-                    R45
+              {featuredDrink ? (
+                <div className="rounded-2xl bg-zinc-900 text-white border border-zinc-800 p-4 shadow-xl relative overflow-hidden">
+                  <div className="relative h-56 rounded-xl overflow-hidden mb-3 bg-black flex items-center justify-center">
+                    {featuredDrink.image ? (
+                      <img
+                        src={featuredDrink.image}
+                        alt={featuredDrink.name}
+                        className="w-full h-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <Coffee className="w-12 h-12 text-zinc-500" />
+                    )}
+                    <div className="absolute top-2 right-2 px-3 py-1 rounded-full bg-white text-black font-extrabold text-xs">
+                      R{featuredDrink.price}
+                    </div>
                   </div>
-                </div>
 
-                <div className="space-y-1">
-                  <span className="text-[10px] font-mono text-zinc-300 uppercase font-black">OUR MOST LOVED DRINK</span>
-                  <h3 className="text-lg font-bold text-white">Signature Dirty Chai Latte</h3>
-                  <p className="text-xs text-zinc-300 font-sans">
-                    Authentic spiced chai, double espresso shot, micro-foamed milk & cinnamon dust.
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-mono text-zinc-300 uppercase font-black">OUR MOST LOVED DRINK</span>
+                    <h3 className="text-lg font-bold text-white">{featuredDrink.name}</h3>
+                    <p className="text-xs text-zinc-300 font-sans">
+                      {featuredDrink.description}
+                    </p>
+                  </div>
+
+                  <button
+                    onClick={() => handleAdd(featuredDrink)}
+                    className="w-full mt-3 py-2.5 rounded-xl bg-white text-black font-extrabold text-xs hover:bg-zinc-200 transition-all flex items-center justify-center gap-1.5 shadow-md"
+                  >
+                    <ShoppingBag className="w-4 h-4" />
+                    Order {featuredDrink.name} (R{featuredDrink.price})
+                  </button>
+                </div>
+              ) : (
+                <div className="rounded-2xl bg-zinc-100 border border-zinc-200 p-8 h-80 flex flex-col items-center justify-center text-center gap-2">
+                  <Coffee className="w-10 h-10 text-zinc-400" />
+                  <p className="text-xs font-mono text-zinc-500">
+                    {loading ? 'Loading featured drink...' : 'No featured drink published yet'}
                   </p>
                 </div>
-
-                <button
-                  onClick={() => handleAdd(COFFEE_DRINKS[0])}
-                  className="w-full mt-3 py-2.5 rounded-xl bg-white text-black font-extrabold text-xs hover:bg-zinc-200 transition-all flex items-center justify-center gap-1.5 shadow-md"
-                >
-                  <ShoppingBag className="w-4 h-4" />
-                  Order Dirty Chai (R45)
-                </button>
-              </div>
+              )}
             </div>
 
           </div>
@@ -185,75 +204,94 @@ export const DrinksSection: React.FC<DrinksSectionProps> = ({ onAddToBasket }) =
         </div>
 
         {/* Drinks Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
-          {filteredDrinks.map((drink) => {
-            const isAdded = !!addedIds[drink.id];
-            return (
+        {loading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
+            {[1, 2, 3].map((n) => (
               <div
-                key={drink.id}
-                className="rounded-2xl bg-white border border-zinc-200 hover:border-zinc-400 p-5 transition-all hover:-translate-y-1 shadow-sm flex flex-col justify-between"
-              >
-                <div>
-                  {drink.image && (
-                    <div className="h-44 rounded-xl overflow-hidden mb-4 bg-zinc-100">
-                      <img
-                        src={drink.image}
-                        alt={drink.name}
-                        className="w-full h-full object-cover"
-                        referrerPolicy="no-referrer"
-                      />
-                    </div>
-                  )}
+                key={n}
+                className="h-72 rounded-2xl bg-white border border-zinc-200 animate-pulse"
+              />
+            ))}
+          </div>
+        ) : filteredDrinks.length === 0 ? (
+          <div className="text-center py-14 px-6 rounded-2xl bg-white border border-zinc-200 mb-12">
+            <Coffee className="w-10 h-10 text-zinc-400 mx-auto mb-2" />
+            <h3 className="text-base font-bold text-zinc-900">No drinks found</h3>
+            <p className="text-xs text-zinc-600 mt-1">
+              Try switching the temperature filter or check back soon.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
+            {filteredDrinks.map((drink) => {
+              const isAdded = !!addedIds[drink.id];
+              return (
+                <div
+                  key={drink.id}
+                  className="rounded-2xl bg-white border border-zinc-200 hover:border-zinc-400 p-5 transition-all hover:-translate-y-1 shadow-sm flex flex-col justify-between"
+                >
+                  <div>
+                    {drink.image && (
+                      <div className="h-44 rounded-xl overflow-hidden mb-4 bg-zinc-100">
+                        <img
+                          src={drink.image}
+                          alt={drink.name}
+                          className="w-full h-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      </div>
+                    )}
 
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      {drink.isSignature && (
-                        <span className="text-[10px] font-mono text-zinc-900 uppercase font-black block mb-1">
-                          ★ House Signature
-                        </span>
-                      )}
-                      <h3 className="text-lg font-bold text-zinc-900">{drink.name}</h3>
-                    </div>
-                    <span className="text-base font-extrabold text-white bg-black px-2.5 py-1 rounded-lg shadow-xs">
-                      R{drink.price}
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-zinc-600 mt-2 leading-relaxed font-sans">
-                    {drink.description}
-                  </p>
-
-                  <div className="flex flex-wrap gap-1.5 mt-3">
-                    {drink.flavorNotes.map((note, i) => (
-                      <span key={i} className="text-[10px] px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono">
-                        {note}
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        {drink.isSignature && (
+                          <span className="text-[10px] font-mono text-zinc-900 uppercase font-black block mb-1">
+                            ★ House Signature
+                          </span>
+                        )}
+                        <h3 className="text-lg font-bold text-zinc-900">{drink.name}</h3>
+                      </div>
+                      <span className="text-base font-extrabold text-white bg-black px-2.5 py-1 rounded-lg shadow-xs">
+                        R{drink.price}
                       </span>
-                    ))}
+                    </div>
+
+                    <p className="text-xs text-zinc-600 mt-2 leading-relaxed font-sans">
+                      {drink.description}
+                    </p>
+
+                    <div className="flex flex-wrap gap-1.5 mt-3">
+                      {drink.flavorNotes.map((note, i) => (
+                        <span key={i} className="text-[10px] px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono">
+                          {note}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="pt-4 mt-4 border-t border-zinc-100 flex items-center justify-between">
+                    <span className="text-[11px] text-zinc-600 flex items-center gap-1 font-mono">
+                      <Zap className="w-3.5 h-3.5 text-zinc-900" />
+                      Caffeine: {drink.caffeineLevel}
+                    </span>
+
+                    <button
+                      onClick={() => handleAdd(drink)}
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 ${
+                        isAdded
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-black text-white hover:bg-zinc-800'
+                      }`}
+                    >
+                      {isAdded ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                      {isAdded ? 'Added' : 'Add to Inquiry'}
+                    </button>
                   </div>
                 </div>
-
-                <div className="pt-4 mt-4 border-t border-zinc-100 flex items-center justify-between">
-                  <span className="text-[11px] text-zinc-600 flex items-center gap-1 font-mono">
-                    <Zap className="w-3.5 h-3.5 text-zinc-900" />
-                    Caffeine: {drink.caffeineLevel}
-                  </span>
-
-                  <button
-                    onClick={() => handleAdd(drink)}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 ${
-                      isAdded
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-black text-white hover:bg-zinc-800'
-                    }`}
-                  >
-                    {isAdded ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-                    {isAdded ? 'Added' : 'Add to Inquiry'}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
 
         <ZebraDivider label="INTERACTIVE COFFEE FINDER" />
 
@@ -347,20 +385,22 @@ export const DrinksSection: React.FC<DrinksSectionProps> = ({ onAddToBasket }) =
           </div>
 
           {/* Recommendation Result Card */}
-          <div className="p-4 rounded-xl bg-zinc-900 text-white border border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div>
-              <span className="text-[10px] font-mono text-zinc-300 uppercase font-black">YOUR MATCH</span>
-              <h4 className="text-lg font-bold text-white">{recommendedDrink.name} (R{recommendedDrink.price})</h4>
-              <p className="text-xs text-zinc-300 font-sans">{recommendedDrink.description}</p>
-            </div>
+          {recommendedDrink && (
+            <div className="p-4 rounded-xl bg-zinc-900 text-white border border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div>
+                <span className="text-[10px] font-mono text-zinc-300 uppercase font-black">YOUR MATCH</span>
+                <h4 className="text-lg font-bold text-white">{recommendedDrink.name} (R{recommendedDrink.price})</h4>
+                <p className="text-xs text-zinc-300 font-sans">{recommendedDrink.description}</p>
+              </div>
 
-            <button
-              onClick={() => handleAdd(recommendedDrink)}
-              className="px-5 py-2.5 rounded-xl bg-white text-black font-extrabold text-xs hover:bg-zinc-200 shrink-0"
-            >
-              Order My Match
-            </button>
-          </div>
+              <button
+                onClick={() => handleAdd(recommendedDrink)}
+                className="px-5 py-2.5 rounded-xl bg-white text-black font-extrabold text-xs hover:bg-zinc-200 shrink-0"
+              >
+                Order My Match
+              </button>
+            </div>
+          )}
 
         </div>
 

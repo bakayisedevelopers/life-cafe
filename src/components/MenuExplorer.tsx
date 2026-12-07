@@ -14,7 +14,6 @@ import {
   ShoppingBag,
   Utensils
 } from 'lucide-react';
-import { MENU_ITEMS } from '../data/menuData';
 import { MenuItem, CategoryType } from '../types';
 import { ZebraHeaderBorder } from './ZebraBorder';
 import { LifeCafeLogo } from './Logo';
@@ -33,27 +32,26 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
   const [addedItemIds, setAddedItemIds] = useState<Record<string, boolean>>({});
   const [modalOption, setModalOption] = useState<string>('');
   const [liveItems, setLiveItems] = useState<MenuItem[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    fetchLiveMenuItems().then((items) => {
-      if (active && items.length > 0) {
-        setLiveItems(items);
-      }
-    });
+    setLoading(true);
+    fetchLiveMenuItems()
+      .then((items) => {
+        if (active) {
+          setLiveItems(items);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
     };
   }, []);
 
-  const allMenuItems = useMemo(() => {
-    if (liveItems.length === 0) return MENU_ITEMS;
-    const seenNames = new Set(liveItems.map((i) => i.name.trim().toLowerCase()));
-    const remainingStatic = MENU_ITEMS.filter(
-      (item) => !seenNames.has(item.name.trim().toLowerCase())
-    );
-    return [...liveItems, ...remainingStatic];
-  }, [liveItems]);
+  const allMenuItems = liveItems;
 
   const categories: { id: CategoryType; label: string; icon?: string }[] = [
     { id: 'all', label: 'Full Menu' },
@@ -220,7 +218,16 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
         </div>
 
         {/* Menu Items Grid */}
-        {filteredItems.length === 0 ? (
+        {loading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {[1, 2, 3, 4, 5, 6].map((n) => (
+              <div
+                key={n}
+                className="h-80 rounded-2xl bg-white border border-zinc-200 animate-pulse"
+              />
+            ))}
+          </div>
+        ) : filteredItems.length === 0 ? (
           <div className="text-center py-16 p-8 rounded-2xl bg-white border border-zinc-200 max-w-lg mx-auto shadow-sm">
             <Utensils className="w-12 h-12 text-zinc-400 mx-auto mb-3" />
             <h3 className="text-lg font-bold text-zinc-900">No menu items found</h3>
