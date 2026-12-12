@@ -236,15 +236,15 @@ export const FunctionsAndCatering: React.FC = () => {
               </p>
               <div className="p-4 rounded-xl bg-zinc-100 border border-zinc-200 text-xs text-zinc-700 max-w-sm mx-auto">
                 Need instant assistance? Call us directly: <br />
-                <a href={`tel:${BRAND_PROFILE.phone}`} className="text-zinc-900 font-bold hover:underline">
+                <span className="text-zinc-900 font-bold">
                   {BRAND_PROFILE.phone}
-                </a>
+                </span>
               </div>
               <button
                 onClick={() => setSubmitted(false)}
                 className="mt-4 px-6 py-2.5 rounded-xl bg-black text-white font-extrabold text-xs hover:bg-zinc-800"
               >
-                Submit Another Inquiry
+                Submit Another Request
               </button>
             </div>
           ) : (

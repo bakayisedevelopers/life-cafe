@@ -24,7 +24,7 @@ import type {
   ContactMessageRecord,
   EventRsvpRecord,
   FunctionBookingRecord,
-  MenuInquiryRecord,
+  MenuOrderRecord,
   StaffMemberRecord,
   StaffRole,
 } from '../types';
@@ -34,7 +34,7 @@ interface PeoplePageProps {
   staffAccounts: StaffAccountRecord[];
   requests: StaffAccessRequestRecord[];
   staffMembers: StaffMemberRecord[];
-  inquiries: MenuInquiryRecord[];
+  orders: MenuOrderRecord[];
   bookings: FunctionBookingRecord[];
   messages: ContactMessageRecord[];
   rsvps: EventRsvpRecord[];
@@ -86,7 +86,7 @@ export const PeoplePage: React.FC<PeoplePageProps> = ({
   staffAccounts,
   requests,
   staffMembers,
-  inquiries,
+  orders,
   bookings,
   messages,
   rsvps,
@@ -153,7 +153,7 @@ export const PeoplePage: React.FC<PeoplePageProps> = ({
       map.set(key, existing);
     };
 
-    for (const inq of inquiries) {
+    for (const inq of orders) {
       const key =
         inq.phone.trim().toLowerCase() ||
         `name:${inq.customerName.trim().toLowerCase()}`;
@@ -191,7 +191,7 @@ export const PeoplePage: React.FC<PeoplePageProps> = ({
         (c.email && c.email.toLowerCase().includes(q)) ||
         (c.phone && c.phone.toLowerCase().includes(q))
     );
-  }, [inquiries, bookings, messages, rsvps, customerSearch]);
+  }, [orders, bookings, messages, rsvps, customerSearch]);
 
   const openCreateStaff = () => {
     setEditingStaff(null);

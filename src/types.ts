@@ -60,14 +60,6 @@ export interface CommunityEvent {
   image: string;
 }
 
-export interface GalleryItem {
-  id: string;
-  title: string;
-  category: 'coffee' | 'food' | 'vibe' | 'community';
-  image: string;
-  caption: string;
-}
-
 export interface CateringOption {
   id: string;
   name: string;
@@ -77,11 +69,12 @@ export interface CateringOption {
   popularItems: string[];
 }
 
-export interface InquiryBasketItem {
+export interface OrderBasketItem {
   id: string;
   name: string;
   price: number;
   quantity: number;
+  catalog?: 'menuItems' | 'coffeeDrinks';
   specialNotes?: string;
 }
 

@@ -1,19 +1,19 @@
 import React, { useState } from 'react';
 import { ShoppingBag, X, Trash2, Plus, Minus, Send, CheckCircle2, Coffee } from 'lucide-react';
-import { InquiryBasketItem } from '../types';
+import { OrderBasketItem } from '../types';
 import { ZebraHeaderBorder } from './ZebraBorder';
-import { submitMenuInquiry } from '../firebase';
+import { startCafeOrderCheckout } from '../firebase';
 
-interface InquiryDrawerProps {
+interface OrderDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  basket: InquiryBasketItem[];
+  basket: OrderBasketItem[];
   onUpdateQuantity: (id: string, delta: number) => void;
   onRemoveItem: (id: string) => void;
   onClearBasket: () => void;
 }
 
-export const InquiryDrawer: React.FC<InquiryDrawerProps> = ({
+export const OrderDrawer: React.FC<OrderDrawerProps> = ({
   isOpen,
   onClose,
   basket,
@@ -24,7 +24,7 @@ export const InquiryDrawer: React.FC<InquiryDrawerProps> = ({
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [contactInfo, setContactInfo] = useState({ name: '', phone: '', notes: '' });
+  const [contactInfo, setContactInfo] = useState({ name: '', email: '', phone: '', notes: '', date: '', time: '09:00', fulfillment: 'pickup' as 'pickup' | 'dine-in', guests: 1 });
 
   if (!isOpen) return null;
 
@@ -35,19 +35,23 @@ export const InquiryDrawer: React.FC<InquiryDrawerProps> = ({
     setErrorMsg(null);
     setSubmitting(true);
     try {
-      await submitMenuInquiry({
+      const checkout = await startCafeOrderCheckout({
         customerName: contactInfo.name,
+        email: contactInfo.email,
         phone: contactInfo.phone,
         notes: contactInfo.notes,
         items: basket,
-        estimatedTotal: totalPrice,
+        fulfillment: contactInfo.fulfillment,
+        arrivalDate: contactInfo.date,
+        arrivalTime: contactInfo.time,
+        guests: contactInfo.guests,
       });
-      setSubmitted(true);
+      window.location.assign(checkout.authorizationUrl);
     } catch (err) {
       setErrorMsg(
         err instanceof Error && !err.message.startsWith('{')
           ? err.message
-          : 'Could not submit your inquiry right now. Please try again.'
+          : 'Could not place your order right now. Please try again.'
       );
     } finally {
       setSubmitting(false);
@@ -68,7 +72,7 @@ export const InquiryDrawer: React.FC<InquiryDrawerProps> = ({
                   <ShoppingBag className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-zinc-900">Your Pre-Order / Inquiry List</h2>
+                  <h2 className="text-base font-bold text-zinc-900">Your Cart</h2>
                   <p className="text-xs text-zinc-500 font-sans">{basket.length} item(s) selected</p>
                 </div>
               </div>
@@ -87,9 +91,9 @@ export const InquiryDrawer: React.FC<InquiryDrawerProps> = ({
             {submitted ? (
               <div className="py-12 text-center space-y-3">
                 <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto" />
-                <h3 className="text-lg font-bold text-zinc-900">Inquiry Submitted!</h3>
+                <h3 className="text-lg font-bold text-zinc-900">Order Received!</h3>
                 <p className="text-xs text-zinc-600 font-sans">
-                  Thank you <strong className="text-zinc-900">{contactInfo.name}</strong>. Our kitchen & barista team at Life Café will prepare your request!
+                  Payment received for <strong className="text-zinc-900">{contactInfo.name}</strong>. Life Café will confirm your order shortly.
                 </p>
                 <button
                   onClick={() => {
@@ -105,9 +109,9 @@ export const InquiryDrawer: React.FC<InquiryDrawerProps> = ({
             ) : basket.length === 0 ? (
               <div className="py-16 text-center space-y-3 text-zinc-500">
                 <Coffee className="w-12 h-12 mx-auto text-zinc-400" />
-                <p className="text-sm font-bold text-zinc-800">Your inquiry list is empty</p>
+                <p className="text-sm font-bold text-zinc-800">Your cart is empty</p>
                 <p className="text-xs text-zinc-500 max-w-xs mx-auto font-sans">
-                  Browse our menu and click "Add to Inquiry" on your favorite breakfasts, wraps, burgers, or Dirty Chais!
+                  Browse our menu and add your favourite meals and drinks to your cart.
                 </p>
               </div>
             ) : (
@@ -181,6 +185,30 @@ export const InquiryDrawer: React.FC<InquiryDrawerProps> = ({
                     onChange={e => setContactInfo({ ...contactInfo, phone: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs focus:outline-none focus:border-zinc-900"
                   />
+                  <input
+                    type="email"
+                    required
+                    placeholder="Email for your Paystack receipt *"
+                    value={contactInfo.email}
+                    onChange={e => setContactInfo({ ...contactInfo, email: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs focus:outline-none focus:border-zinc-900"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="text-[11px] text-zinc-600">Order for
+                      <select value={contactInfo.fulfillment} onChange={e => setContactInfo({ ...contactInfo, fulfillment: e.target.value as 'pickup' | 'dine-in' })} className="mt-1 w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs">
+                        <option value="pickup">Pickup</option><option value="dine-in">Dine in</option>
+                      </select>
+                    </label>
+                    <label className="text-[11px] text-zinc-600">Guests
+                      <input type="number" min="1" max="20" required value={contactInfo.guests} onChange={e => setContactInfo({ ...contactInfo, guests: Math.max(1, Number(e.target.value)) })} className="mt-1 w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs" />
+                    </label>
+                    <label className="text-[11px] text-zinc-600">Visit date *
+                      <input type="date" required min={new Date().toISOString().slice(0, 10)} value={contactInfo.date} onChange={e => setContactInfo({ ...contactInfo, date: e.target.value })} className="mt-1 w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs" />
+                    </label>
+                    <label className="text-[11px] text-zinc-600">Arrival time *
+                      <input type="time" required value={contactInfo.time} onChange={e => setContactInfo({ ...contactInfo, time: e.target.value })} className="mt-1 w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs" />
+                    </label>
+                  </div>
                   <textarea
                     rows={2}
                     placeholder="Special requests, arrival time, or coffee milk choices..."
@@ -201,7 +229,7 @@ export const InquiryDrawer: React.FC<InquiryDrawerProps> = ({
                     className="w-full py-3 rounded-xl bg-black text-white font-extrabold text-xs hover:bg-zinc-800 disabled:opacity-60 flex items-center justify-center gap-2 shadow-md"
                   >
                     <Send className="w-4 h-4" />
-                    {submitting ? 'Sending Inquiry...' : `Send Pre-Order Inquiry (R${totalPrice})`}
+                    {submitting ? 'Opening secure checkout...' : `Continue to Paystack (R${totalPrice})`}
                   </button>
                 </form>
               </div>

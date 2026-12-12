@@ -481,9 +481,13 @@
     }
   },
   "firestore": {
-    "/menuInquiries/{inquiryId}": {
+    "/menuOrders/{orderId}": {
       "schema": { "$ref": "#/entities/MenuInquiry" },
-      "description": "Pre-order and menu inquiry submissions from guests"
+      "description": "Menu orders submitted by guests"
+    },
+    "/cateringOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/FunctionBooking" },
+      "description": "Catering orders submitted by guests"
     },
     "/functionBookings/{bookingId}": {
       "schema": { "$ref": "#/entities/FunctionBooking" },

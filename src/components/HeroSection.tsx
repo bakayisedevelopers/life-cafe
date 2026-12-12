@@ -19,6 +19,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ZebraHeaderBorder } from './ZebraBorder';
 import { LifeCafeLogo } from './Logo';
 import { fetchLiveCoffeeDrinks, fetchLiveMenuItems } from '../firebase';
+import { BRAND_PROFILE } from '../data/cafeData';
 
 export interface HeroDishSlide {
   id: string;
@@ -313,12 +314,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate, onAddToBas
                           {addedItemMap[currentSlide.id] ? (
                             <>
                               <Check className="w-4 h-4" />
-                              Added to Inquiry List!
+                              Added to Cart!
                             </>
                           ) : (
                             <>
                               <Plus className="w-4 h-4" />
-                              Add to Inquiry List
+                              Add to Cart
                             </>
                           )}
                         </button>
@@ -453,12 +454,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate, onAddToBas
         <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 text-xs text-zinc-600 border-t border-zinc-200 pt-4">
           <span className="flex items-center gap-1.5 font-medium">
             <MapPin className="w-3.5 h-3.5 text-zinc-900" />
-            New Life Church Atrium
+            {BRAND_PROFILE.location}
           </span>
           <span>•</span>
           <span className="flex items-center gap-1.5 font-medium">
             <Clock className="w-3.5 h-3.5 text-zinc-700" />
-            Mon-Fri 07:00-17:00 | Sat 08:00-16:00
+            Mon–Fri 08:00–15:30 | Sat Closed | Sun during services
           </span>
         </div>
 

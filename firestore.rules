@@ -51,7 +51,7 @@ service cloud.firestore {
     }
 
     // --- Entity Validation Blueprints ---
-    function isValidMenuInquiry(data) {
+    function isValidMenuOrder(data) {
       return data.keys().hasAll(['customerName', 'phone', 'notes', 'items', 'estimatedTotal', 'status', 'createdAt'])
         && data.keys().hasOnly(['customerName', 'phone', 'notes', 'items', 'estimatedTotal', 'status', 'createdAt'])
         && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
@@ -210,6 +210,19 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    // Publicly readable café status with authenticated staff overrides.
+    match /siteSettings/cafeOpenStatus {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isVerifiedAdmin()
+        && incoming().keys().hasAll(['mode', 'updatedAt', 'updatedBy'])
+        && incoming().keys().hasOnly(['mode', 'updatedAt', 'updatedBy'])
+        && incoming().mode in ['auto', 'open', 'closed']
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid;
+      allow delete: if isVerifiedAdmin();
+    }
+
     // Admin registry (self-readable; managed by verified admins)
     match /admins/{adminId} {
       allow get: if (isSignedIn() && request.auth.uid == adminId) || isVerifiedAdmin();
@@ -344,35 +357,43 @@ service cloud.firestore {
       allow delete: if isVerifiedAdmin();
     }
 
-    // Pre-order / menu inquiries (contains PII: phone)
-    match /menuInquiries/{inquiryId} {
+    // Customer menu orders (contains PII: phone)
+    match /menuOrders/{orderId} {
       allow get, list, delete: if isVerifiedAdmin();
-      allow create: if isValidId(inquiryId)
-        && isValidMenuInquiry(incoming())
-        && incoming().status == 'pending'
-        && incoming().createdAt == request.time;
+      // Guest orders are written by the server after Paystack initialization;
+      // this prevents clients from forging prices or claiming a payment.
+      allow create: if false;
       allow update: if isVerifiedAdmin()
-        && isValidId(inquiryId)
-        && isValidMenuInquiry(incoming())
+        && isValidId(orderId)
         && incoming().createdAt == existing().createdAt
         && existing().status != 'completed'
         && existing().status != 'cancelled'
+        && incoming().status in ['pending', 'confirmed', 'completed', 'cancelled']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+    }
+
+    // Catering orders use the booking form data shape but have their own queue.
+    match /cateringOrders/{orderId} {
+      allow get, list, delete: if isVerifiedAdmin();
+      allow create: if false;
+      allow update: if isVerifiedAdmin()
+        && isValidId(orderId)
+        && incoming().createdAt == existing().createdAt
+        && existing().status != 'cancelled'
+        && incoming().status in ['pending', 'confirmed', 'cancelled']
         && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
     }
 
     // Function & catering reservations (contains PII: email, phone)
     match /functionBookings/{bookingId} {
       allow get, list, delete: if isVerifiedAdmin();
-      allow create: if isValidId(bookingId)
-        && isValidFunctionBooking(incoming())
-        && incoming().status == 'pending'
-        && incoming().createdAt == request.time;
+      allow create: if false;
       allow update: if isVerifiedAdmin()
         && isValidId(bookingId)
-        && isValidFunctionBooking(incoming())
         && incoming().createdAt == existing().createdAt
         && existing().status != 'cancelled'
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+        && incoming().status in ['pending', 'confirmed', 'cancelled']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedWaiterId', 'assignedWaiterName', 'assignmentStatus']);
     }
 
     // Community event RSVPs (contains attendee names)

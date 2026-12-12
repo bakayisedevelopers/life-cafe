@@ -18,7 +18,7 @@ import type {
   CoffeeDrinkRecord,
   ContactMessageRecord,
   FunctionBookingRecord,
-  MenuInquiryRecord,
+  MenuOrderRecord,
   MenuItemRecord,
   ServiceCatalogueRecord,
   StaffMemberRecord,
@@ -31,7 +31,7 @@ interface HomeDashboardProps {
   staffAccounts: StaffAccountRecord[];
   staffMembers: StaffMemberRecord[];
   staffAccessRequests: StaffAccessRequestRecord[];
-  inquiries: MenuInquiryRecord[];
+  orders: MenuOrderRecord[];
   bookings: FunctionBookingRecord[];
   messages: ContactMessageRecord[];
   pendingNotificationsCount: number;
@@ -48,7 +48,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   staffAccounts,
   staffMembers,
   staffAccessRequests,
-  inquiries,
+  orders,
   bookings,
   messages,
   pendingNotificationsCount,
@@ -146,7 +146,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         status: 'Pending approval',
         targetTab: 'people' as StaffTab,
       })),
-    ...inquiries.slice(0, 3).map((inq) => ({
+    ...orders.slice(0, 3).map((inq) => ({
       id: `inq-${inq.id}`,
       kind: 'Pre-Order',
       title: inq.customerName,
@@ -254,7 +254,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               Recent Activity
             </h2>
             <p className="text-xs text-zinc-500 mt-0.5">
-              Latest inquiries, bookings, messages, and access requests.
+              Latest orders, bookings, messages, and access requests.
             </p>
           </div>
           <button

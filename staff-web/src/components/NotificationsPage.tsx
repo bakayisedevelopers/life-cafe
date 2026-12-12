@@ -7,25 +7,28 @@ import type {
   ContactMessageRecord,
   EventRsvpRecord,
   FunctionBookingRecord,
-  MenuInquiryRecord,
+  MenuOrderRecord,
+  StaffMemberRecord,
 } from '../types';
 
 interface NotificationsPageProps {
-  inquiries: MenuInquiryRecord[];
+  orders: MenuOrderRecord[];
   bookings: FunctionBookingRecord[];
   messages: ContactMessageRecord[];
   rsvps: EventRsvpRecord[];
   pendingRequests: StaffAccessRequestRecord[];
+  staffMembers: StaffMemberRecord[];
   onRefresh: () => Promise<void>;
   onNavigate: (tab: StaffTab) => void;
 }
 
 export const NotificationsPage: React.FC<NotificationsPageProps> = ({
-  inquiries,
+  orders,
   bookings,
   messages,
   rsvps,
   pendingRequests,
+  staffMembers,
   onRefresh,
   onNavigate,
 }) => {
@@ -61,10 +64,11 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
       )}
 
       <InboxManager
-        inquiries={inquiries}
+        orders={orders}
         bookings={bookings}
         messages={messages}
         rsvps={rsvps}
+        waiters={staffMembers.filter((member) => member.role === 'waiter' && member.isActive)}
         onRefresh={onRefresh}
       />
     </div>

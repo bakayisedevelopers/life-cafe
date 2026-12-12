@@ -52,7 +52,6 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                 { id: 'drinks', label: 'Signature Dirty Chai & Drinks' },
                 { id: 'venue', label: 'Venue' },
                 { id: 'catering', label: 'Catering' },
-                { id: 'gallery', label: 'Photo Gallery' },
                 { id: 'about', label: 'About Us & Heart' },
                 { id: 'contact', label: 'Contact & Directions' },
               ].map(link => (
@@ -93,7 +92,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             </div>
 
             <div className="pt-2 text-[11px] text-zinc-500 font-mono">
-              Mon-Fri: 07:00-17:00 | Sat: 08:00-16:00 | Sun: 08:00-14:00
+              {BRAND_PROFILE.openingHours.map((item) => `${item.day}: ${item.hours}`).join(' | ')}
             </div>
           </div>
 

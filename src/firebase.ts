@@ -1,6 +1,7 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAnalytics, isSupported } from 'firebase/analytics';
 import { getAuth, type Auth } from 'firebase/auth';
+import { getFunctions, httpsCallable, type Functions } from 'firebase/functions';
 import {
   addDoc,
   collection,
@@ -21,7 +22,7 @@ import {
   ref,
   type FirebaseStorage,
 } from 'firebase/storage';
-import { CategoryType, CoffeeDrink, InquiryBasketItem, MenuItem } from './types';
+import { CategoryType, CoffeeDrink, OrderBasketItem, MenuItem } from './types';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -39,6 +40,7 @@ let app: FirebaseApp | null = null;
 let db: Firestore | null = null;
 let auth: Auth | null = null;
 let storage: FirebaseStorage | null = null;
+let functions: Functions | null = null;
 
 if (isFirebaseConfigured) {
   try {
@@ -46,6 +48,7 @@ if (isFirebaseConfigured) {
     db = getFirestore(app);
     auth = getAuth(app);
     storage = getStorage(app);
+    functions = getFunctions(app, 'us-central1');
 
     if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
       isSupported()
@@ -69,11 +72,80 @@ if (isFirebaseConfigured) {
   console.warn('[AI Studio] Firebase env vars not configured — using in-memory fallback.');
 }
 
-export { app, db, auth, storage };
+export { app, db, auth, storage, functions };
+
+export type CafeOrderCheckout = {
+  customerName: string;
+  email: string;
+  phone: string;
+  notes: string;
+  fulfillment: 'dine-in' | 'pickup';
+  arrivalDate: string;
+  arrivalTime: string;
+  guests: number;
+  items: OrderBasketItem[];
+};
+
+export async function startCafeOrderCheckout(input: CafeOrderCheckout): Promise<{ authorizationUrl: string; reference: string }> {
+  if (!functions) throw new Error('Online checkout is not configured yet. Please contact Life Café to place your order.');
+  const checkout = httpsCallable<CafeOrderCheckout, { authorizationUrl: string; reference: string }>(functions, 'createCafeOrderCheckout');
+  const result = await checkout(input);
+  return result.data;
+}
+
+export async function verifyCafePayment(reference: string): Promise<{ paid: boolean; orderId?: string }> {
+  if (!functions) throw new Error('Payment verification is unavailable.');
+  const verify = httpsCallable<{ reference: string }, { paid: boolean; orderId?: string }>(functions, 'verifyCafePayment');
+  const result = await verify({ reference });
+  return result.data;
+}
+
+export function retryCafeOrderPayment(orderId: string): Promise<{ authorizationUrl: string; reference: string }> {
+  return callCafeFunction<{ orderId: string }, { authorizationUrl: string; reference: string }>('retryCafeOrderPayment', { orderId });
+}
+
+async function callCafeFunction<Input, Output>(name: string, input: Input): Promise<Output> {
+  if (!functions) throw new Error('Customer accounts are unavailable right now. Please try again later.');
+  const callable = httpsCallable<Input, Output>(functions, name);
+  return (await callable(input)).data;
+}
+
+export type CafeAccountActivity = {
+  orders: { id: string; items: { name: string; quantity: number }[]; estimatedTotal: number; status: string; paymentStatus: string; arrivalDate: string; arrivalTime: string; fulfillment: string; createdAtMs: number }[];
+  bookings: { id: string; collection: string; eventType: string; eventDate: string; eventTime: string; guests: number; status: string; assignedWaiterName: string; createdAtMs: number }[];
+};
+
+export function getCafeAccountActivity(): Promise<CafeAccountActivity> {
+  return callCafeFunction<Record<string, never>, CafeAccountActivity>('getCafeAccountActivity', {});
+}
+
+export function updateCafeCustomerProfile(input: { name: string; phone: string }): Promise<{ saved: boolean }> {
+  return callCafeFunction<typeof input, { saved: boolean }>('updateCafeCustomerProfile', input);
+}
+
+export function beginCafeGuestOrderClaim(): Promise<{ claimToken: string; expiresInSeconds: number }> {
+  return callCafeFunction<Record<string, never>, { claimToken: string; expiresInSeconds: number }>('beginCafeGuestOrderClaim', {});
+}
+
+export function claimCafeGuestOrderHistory(claimToken: string): Promise<{ claimedCount: number }> {
+  return callCafeFunction<{ claimToken: string }, { claimedCount: number }>('claimCafeGuestOrderHistory', { claimToken });
+}
+
+export function completeCafeWhatsAppAccountLink(input: { phone: string; code: string }): Promise<{ linked: boolean; historyCount: number }> {
+  return callCafeFunction<typeof input, { linked: boolean; historyCount: number }>('completeCafeWhatsAppAccountLink', input);
+}
+
+export async function createCafeTableReservation(input: { name: string; email?: string; phone: string; date: string; time: string; guests: number; notes: string }): Promise<{ bookingId: string; assignedWaiterName: string }> {
+  if (!functions) throw new Error('Table reservations are not available right now. Please contact Life Café.');
+  const reserve = httpsCallable<typeof input, { bookingId: string; assignedWaiterName: string }>(functions, 'createCafeTableReservation');
+  const result = await reserve(input);
+  return result.data;
+}
 
 // In-memory fallback store when Firebase is not configured
 const memoryStore = {
-  menuInquiries: [] as Record<string, unknown>[],
+  menuOrders: [] as Record<string, unknown>[],
+  cateringOrders: [] as Record<string, unknown>[],
   functionBookings: [] as Record<string, unknown>[],
   eventRsvps: [] as Record<string, unknown>[],
   contactMessages: [] as Record<string, unknown>[],
@@ -156,80 +228,6 @@ export async function testConnection(): Promise<void> {
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 
-export async function submitMenuInquiry(input: {
-  customerName: string;
-  phone: string;
-  notes: string;
-  items: InquiryBasketItem[];
-  estimatedTotal: number;
-}): Promise<string> {
-  const customerName = input.customerName.trim().slice(0, 120);
-  const phone = input.phone.trim().slice(0, 40);
-  const notes = input.notes.trim().slice(0, 1000);
-
-  if (!customerName) {
-    throw new Error('Please enter your name.');
-  }
-  if (phone.length < 5) {
-    throw new Error('Please enter a valid phone or WhatsApp number.');
-  }
-  if (!input.items.length) {
-    throw new Error('Your inquiry list is empty.');
-  }
-
-  const items = input.items.slice(0, 50).map((item) => {
-    const cleanItem: {
-      id: string;
-      name: string;
-      price: number;
-      quantity: number;
-      specialNotes?: string;
-    } = {
-      id: String(item.id).slice(0, 128),
-      name: String(item.name).trim().slice(0, 150),
-      price: Math.max(0, Number(item.price) || 0),
-      quantity: Math.min(100, Math.max(1, Math.round(Number(item.quantity) || 1))),
-    };
-    if (item.specialNotes && item.specialNotes.trim()) {
-      cleanItem.specialNotes = item.specialNotes.trim().slice(0, 300);
-    }
-    return cleanItem;
-  });
-
-  const estimatedTotal = Math.max(1, Math.min(1000000, Number(input.estimatedTotal) || 0));
-  const path = 'menuInquiries';
-
-  if (!db) {
-    const id = `local-inquiry-${Date.now()}`;
-    memoryStore.menuInquiries.push({
-      id,
-      customerName,
-      phone,
-      notes,
-      items,
-      estimatedTotal,
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-    });
-    return id;
-  }
-
-  try {
-    const docRef = await addDoc(collection(db, path), {
-      customerName,
-      phone,
-      notes,
-      items,
-      estimatedTotal,
-      status: 'pending',
-      createdAt: serverTimestamp(),
-    });
-    return docRef.id;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
-}
-
 export async function submitFunctionBooking(input: {
   name: string;
   email: string;
@@ -259,11 +257,11 @@ export async function submitFunctionBooking(input: {
   if (phone.length < 5) throw new Error('Please enter a valid phone or WhatsApp number.');
   if (eventDate.length < 4) throw new Error('Please select a requested date.');
 
-  const path = 'functionBookings';
+  const path = eventType.startsWith('Catering:') ? 'cateringOrders' : 'functionBookings';
 
   if (!db) {
     const id = `local-booking-${Date.now()}`;
-    memoryStore.functionBookings.push({
+    const record = {
       id,
       name,
       email,
@@ -276,25 +274,17 @@ export async function submitFunctionBooking(input: {
       selectedPlatters,
       status: 'pending',
       createdAt: new Date().toISOString(),
-    });
+    };
+    if (path === 'cateringOrders') memoryStore.cateringOrders.push(record);
+    else memoryStore.functionBookings.push(record);
     return id;
   }
 
   try {
-    const docRef = await addDoc(collection(db, path), {
-      name,
-      email,
-      phone,
-      eventDate,
-      eventTime,
-      guests,
-      eventType,
-      notes,
-      selectedPlatters,
-      status: 'pending',
-      createdAt: serverTimestamp(),
-    });
-    return docRef.id;
+    if (!functions) throw new Error('Booking requests are not available right now. Please try again later.');
+    const createRequest = httpsCallable<{ name: string; email: string; phone: string; eventDate: string; eventTime: string; guests: number; eventType: string; notes: string; selectedPlatters: string[] }, { requestId: string }>(functions, 'createCafeServiceRequest');
+    const result = await createRequest({ name, email, phone, eventDate, eventTime, guests, eventType, notes, selectedPlatters });
+    return result.data.requestId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }

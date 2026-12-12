@@ -12,35 +12,39 @@ import {
   deleteContactMessage,
   deleteEventRsvp,
   deleteFunctionBooking,
-  deleteMenuInquiry,
+  deleteMenuOrder,
   updateContactMessageStatus,
   updateFunctionBookingStatus,
-  updateMenuInquiryStatus,
+  updateFunctionBookingWaiter,
+  updateMenuOrderStatus,
 } from '../firebase';
 import type {
   ContactMessageRecord,
   EventRsvpRecord,
   FunctionBookingRecord,
-  MenuInquiryRecord,
+  MenuOrderRecord,
+  StaffMemberRecord,
 } from '../types';
 
 interface InboxManagerProps {
-  inquiries: MenuInquiryRecord[];
+  orders: MenuOrderRecord[];
   bookings: FunctionBookingRecord[];
   messages: ContactMessageRecord[];
   rsvps: EventRsvpRecord[];
+  waiters: StaffMemberRecord[];
   onRefresh: () => Promise<void>;
 }
 
 export const InboxManager: React.FC<InboxManagerProps> = ({
-  inquiries,
+  orders,
   bookings,
   messages,
   rsvps,
+  waiters,
   onRefresh,
 }) => {
-  const [subTab, setSubTab] = useState<'inquiries' | 'bookings' | 'messages' | 'rsvps'>(
-    'inquiries'
+  const [subTab, setSubTab] = useState<'orders' | 'bookings' | 'messages' | 'rsvps'>(
+    'orders'
   );
 
   return (
@@ -53,14 +57,14 @@ export const InboxManager: React.FC<InboxManagerProps> = ({
           Orders, Bookings & Messages
         </h2>
         <p className="text-xs text-zinc-600 mt-0.5 font-sans">
-          Review live customer pre-orders, function reservations, contact messages, and event RSVPs.
+          Review menu orders, catering orders, venue bookings, contact messages, and event RSVPs.
         </p>
       </div>
 
       <div className="bg-white border border-zinc-200 rounded-2xl p-2 flex flex-wrap gap-1.5">
         {[
-          { id: 'inquiries', label: `Pre-Orders (${inquiries.length})`, icon: ShoppingBag },
-          { id: 'bookings', label: `Function Bookings (${bookings.length})`, icon: Calendar },
+          { id: 'orders', label: `Menu Orders (${orders.length})`, icon: ShoppingBag },
+          { id: 'bookings', label: `Bookings & Catering (${bookings.length})`, icon: Calendar },
           { id: 'messages', label: `Messages (${messages.length})`, icon: MessageSquare },
           { id: 'rsvps', label: `Event RSVPs (${rsvps.length})`, icon: Users },
         ].map((tab) => {
@@ -81,49 +85,57 @@ export const InboxManager: React.FC<InboxManagerProps> = ({
         })}
       </div>
 
-      {subTab === 'inquiries' && (
+      {subTab === 'orders' && (
         <div className="space-y-3">
-          {inquiries.length === 0 ? (
-            <EmptyCard label="No menu pre-order inquiries yet." />
+          {orders.length === 0 ? (
+            <EmptyCard label="No menu orders yet." />
           ) : (
-            inquiries.map((inq) => (
+            orders.map((order) => (
               <div
-                key={inq.id}
+                key={order.id}
                 className="bg-white border border-zinc-200 rounded-2xl p-5 shadow-2xs space-y-3"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-bold text-base text-zinc-900">{inq.customerName}</h3>
+                    <h3 className="font-bold text-base text-zinc-900">{order.customerName}</h3>
                     <p className="text-xs text-zinc-600 font-mono flex items-center gap-1.5 mt-0.5">
                       <Phone className="w-3.5 h-3.5" />
-                      {inq.phone}
+                      {order.phone}
+                    </p>
+                    {order.email && <p className="text-xs text-zinc-600 mt-1">{order.email}</p>}
+                    <p className="mt-1 text-[11px] font-semibold text-zinc-600">
+                      {order.paymentStatus === 'paid' ? 'Paid online' : order.paymentStatus === 'pending' ? 'Awaiting Paystack payment' : 'Payment status unavailable'}
+                      {order.source === 'whatsapp' ? ' · WhatsApp guest' : ' · Website guest'}
+                      {order.cancellationRequested ? ' · Cancellation requested, refund review needed' : ''}
+                      {order.fulfillment ? ` · ${order.fulfillment === 'dine-in' ? 'Dine in' : 'Pickup'}` : ''}
+                      {order.arrivalDate ? ` · ${order.arrivalDate} at ${order.arrivalTime}` : ''}
                     </p>
                   </div>
 
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-sm font-black text-zinc-900">
-                      R{inq.estimatedTotal}
+                      R{order.estimatedTotal}
                     </span>
                     <select
-                      value={inq.status}
-                      disabled={inq.status === 'completed' || inq.status === 'cancelled'}
+                      value={order.status}
+                      disabled={order.status === 'completed' || order.status === 'cancelled'}
                       onChange={async (e) => {
-                        await updateMenuInquiryStatus(
-                          inq.id,
-                          e.target.value as MenuInquiryRecord['status']
+                        await updateMenuOrderStatus(
+                          order.id,
+                          e.target.value as MenuOrderRecord['status']
                         );
                         await onRefresh();
                       }}
                       className="px-2.5 py-1.5 rounded-lg bg-zinc-100 border border-zinc-200 text-xs font-bold capitalize"
                     >
                       <option value="pending">pending</option>
-                      <option value="confirmed">confirmed</option>
-                      <option value="completed">completed</option>
+                      <option value="confirmed" disabled={order.paymentStatus === 'pending'}>confirmed</option>
+                      <option value="completed" disabled={order.paymentStatus === 'pending'}>completed</option>
                       <option value="cancelled">cancelled</option>
                     </select>
                     <button
                       onClick={async () => {
-                        await deleteMenuInquiry(inq.id);
+                        await deleteMenuOrder(order.id);
                         await onRefresh();
                       }}
                       className="p-2 rounded-lg border border-zinc-200 text-zinc-500 hover:text-red-600"
@@ -134,7 +146,7 @@ export const InboxManager: React.FC<InboxManagerProps> = ({
                 </div>
 
                 <div className="bg-zinc-50 border border-zinc-100 rounded-xl p-3 space-y-1">
-                  {inq.items.map((item, idx) => (
+                  {order.items.map((item, idx) => (
                     <div
                       key={`${item.id}-${idx}`}
                       className="flex items-center justify-between text-xs text-zinc-700"
@@ -148,8 +160,8 @@ export const InboxManager: React.FC<InboxManagerProps> = ({
                   ))}
                 </div>
 
-                {inq.notes && (
-                  <p className="text-xs text-zinc-600 italic">Notes: {inq.notes}</p>
+                {order.notes && (
+                  <p className="text-xs text-zinc-600 italic">Notes: {order.notes}</p>
                 )}
               </div>
             ))
@@ -174,15 +186,31 @@ export const InboxManager: React.FC<InboxManagerProps> = ({
                     </span>
                     <h3 className="font-bold text-base text-zinc-900">{b.name}</h3>
                     <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-600 mt-1">
-                      <span className="flex items-center gap-1">
+                      {b.email && <span className="flex items-center gap-1">
                         <Mail className="w-3.5 h-3.5" /> {b.email}
-                      </span>
+                      </span>}
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">{b.source === 'whatsapp' ? 'WhatsApp guest' : 'Website guest'}</span>
+                      {b.eventType === 'Table Reservation' && <span className={`text-[10px] font-bold uppercase tracking-wide ${b.assignedWaiterName ? 'text-emerald-700' : 'text-amber-700'}`}>{b.assignedWaiterName ? `Waiter: ${b.assignedWaiterName}` : 'Waiter assignment needed'}</span>}
                       <span className="flex items-center gap-1 font-mono">
                         <Phone className="w-3.5 h-3.5" /> {b.phone}
                       </span>
                       <span className="flex items-center gap-1 font-mono font-bold text-zinc-900">
                         <Calendar className="w-3.5 h-3.5" /> {b.eventDate} @ {b.eventTime}
                       </span>
+                      {b.eventType === 'Table Reservation' && <select
+                        aria-label={`Assign waiter for ${b.name}`}
+                        value={b.assignedWaiterId || ''}
+                        onChange={async (e) => {
+                          const waiter = waiters.find((person) => person.id === e.target.value);
+                          if (!waiter) return;
+                          await updateFunctionBookingWaiter(b.id, waiter.id, waiter.name);
+                          await onRefresh();
+                        }}
+                        className="rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-xs font-semibold text-zinc-800"
+                      >
+                        <option value="" disabled>{waiters.length ? 'Assign waiter…' : 'No active waiters'}</option>
+                        {waiters.map((waiter) => <option key={waiter.id} value={waiter.id}>{waiter.name}</option>)}
+                      </select>}
                     </div>
                   </div>
 
@@ -193,7 +221,8 @@ export const InboxManager: React.FC<InboxManagerProps> = ({
                       onChange={async (e) => {
                         await updateFunctionBookingStatus(
                           b.id,
-                          e.target.value as FunctionBookingRecord['status']
+                          e.target.value as FunctionBookingRecord['status'],
+                          b.collectionPath
                         );
                         await onRefresh();
                       }}
@@ -205,7 +234,7 @@ export const InboxManager: React.FC<InboxManagerProps> = ({
                     </select>
                     <button
                       onClick={async () => {
-                        await deleteFunctionBooking(b.id);
+                        await deleteFunctionBooking(b.id, b.collectionPath);
                         await onRefresh();
                       }}
                       className="p-2 rounded-lg border border-zinc-200 text-zinc-500 hover:text-red-600"

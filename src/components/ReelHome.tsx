@@ -8,6 +8,7 @@ import {
   Copy,
   Heart,
   HelpCircle,
+  LoaderCircle,
   Menu as MenuIcon,
   MessageCircle,
   Pause,
@@ -19,9 +20,11 @@ import {
   VolumeX,
   Wifi,
   X,
+  UserRound,
 } from 'lucide-react';
 import { LifeCafeLogo } from './Logo';
 import { BRAND_PROFILE } from '../data/cafeData';
+import { useCafeOpenStatus } from '../useCafeOpenStatus';
 import {
   ReelCommentSeed,
   ReelFeedItem,
@@ -44,12 +47,14 @@ interface ReelHomeProps {
   mode?: 'home' | 'venue' | 'catering';
   onNavigate: (tab: string) => void;
   onAddToBasket: (
-    item: { id: string; name: string; price: number },
+    item: { id: string; name: string; price: number; catalog?: 'menuItems' | 'coffeeDrinks' },
     quantity?: number,
     option?: string
   ) => void;
   basketCount: number;
   onOpenBasket: () => void;
+  onOpenBooking: () => void;
+  onOpenAccount: () => void;
 }
 
 const WhatsAppIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
@@ -69,6 +74,8 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   onAddToBasket,
   basketCount,
   onOpenBasket,
+  onOpenBooking,
+  onOpenAccount,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -177,7 +184,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                 : undefined,
             initialLikes: 0,
             initialComments: [],
-            orderLabel: 'Reserve Venue Space',
+            orderLabel: 'Book Venue Space',
           };
         });
     }
@@ -207,7 +214,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                 : undefined,
             initialLikes: 0,
             initialComments: [],
-            orderLabel: 'Book Catering Package',
+                orderLabel: 'Order Catering Package',
           };
         });
     }
@@ -293,7 +300,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
               : undefined,
           initialLikes: 0,
           initialComments: [],
-          orderLabel: 'Explore Venue Reel',
+          orderLabel: 'Explore Venue',
           targetTab: 'venue',
         },
       });
@@ -319,7 +326,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
               : undefined,
           initialLikes: 0,
           initialComments: [],
-          orderLabel: 'Explore Catering Reel',
+          orderLabel: 'Explore Catering',
           targetTab: 'catering',
         },
       });
@@ -333,6 +340,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   const [activeIndex, setActiveIndex] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [wifiPopoverOpen, setWifiPopoverOpen] = useState(false);
+  const cafeIsOpen = useCafeOpenStatus();
   const [wifiCopied, setWifiCopied] = useState(false);
 
   const [selectedChoiceIdx, setSelectedChoiceIdx] = useState<Record<string, number>>({});
@@ -383,13 +391,11 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   const [bookingError, setBookingError] = useState<string | null>(null);
 
   const activeItem = feedItems[activeIndex] || feedItems[0];
-  const whatsappNumber = BRAND_PROFILE.whatsapp.replace('(0)', '').replace(/[^0-9]/g, '');
 
   const primaryNavItems = [
-    { id: 'home', label: 'Home Reel' },
+    { id: 'home', label: 'Home' },
     { id: 'menu', label: 'Our Menu' },
     { id: 'drinks', label: 'Signature Drinks' },
-    { id: 'gallery', label: 'Gallery' },
     { id: 'about', label: 'About Us' },
     { id: 'contact', label: 'Contact' },
   ];
@@ -736,7 +742,10 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
     const details = choice ? ` (${choice})` : '';
     const priceText = price > 0 ? ` — R${price}${item.priceUnit ? ` ${item.priceUnit}` : ''}` : '';
     const msg = `Hi Life Café! I'd like to enquire / book: ${item.title}${details}${priceText}.`;
-    return `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(msg)}`;
+    const whatsappNumber = BRAND_PROFILE.whatsapp.replace(/[^0-9]/g, '');
+    return whatsappNumber
+      ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(msg)}`
+      : `mailto:${BRAND_PROFILE.email}?subject=${encodeURIComponent('Life Café enquiry')}&body=${encodeURIComponent(msg)}`;
   };
 
   const handleToggleLike = (id: string) => {
@@ -794,6 +803,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
         id: item.id,
         name: item.title,
         price,
+        catalog: item.kind === 'drink' ? 'coffeeDrinks' : 'menuItems',
       },
       1,
       choiceLabel
@@ -873,7 +883,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
       await submitContactMessage({
         name: askName,
         email: askEmail,
-        subject: `Reel Question: ${askItem.title}`,
+        subject: `Café Question: ${askItem.title}`,
         message: askQuestion,
       });
       setAskSent(true);
@@ -959,7 +969,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
             }
           }}
           className="pointer-events-auto min-h-[44px] px-1 py-1 flex items-center justify-center transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-white rounded-lg shrink-0"
-          aria-label="Life Café Home Reel"
+          aria-label="Life Café Home"
         >
           <LifeCafeLogo size="md" inverted className="h-8 sm:h-9 w-auto drop-shadow-md" />
         </button>
@@ -969,9 +979,9 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
           onClick={() => setWifiPopoverOpen((prev) => !prev)}
           className="pointer-events-auto min-h-[36px] px-3 py-1.5 rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-md border border-white/15 text-[11px] sm:text-xs font-medium text-white flex items-center gap-1.5 shadow-md transition-colors whitespace-nowrap shrink-0"
           aria-expanded={wifiPopoverOpen}
-          aria-label="Café status: Open now with Free WiFi"
+          aria-label={`Café status: ${cafeIsOpen ? 'Open' : 'Closed'} with Free WiFi`}
         >
-          <span className="text-emerald-400 font-bold">Open</span>
+          <span className={`${cafeIsOpen ? 'text-emerald-400' : 'text-zinc-300'} font-bold`}>{cafeIsOpen ? 'Open' : 'Closed'}</span>
           <span className="text-white/40" aria-hidden="true">·</span>
           <Wifi className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           <span>Free WiFi</span>
@@ -1012,7 +1022,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
             <div className="flex items-center justify-between border-b border-white/10 pb-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400">
                 <Wifi className="w-4 h-4" />
-                <span>Open Now · Free Guest WiFi</span>
+                <span>{cafeIsOpen ? 'Open Now' : 'Closed'} · Free Guest WiFi</span>
               </div>
               <button
                 onClick={() => setWifiPopoverOpen(false)}
@@ -1045,28 +1055,26 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
             </div>
 
             <div className="pt-2 border-t border-white/10 text-[11px] text-zinc-300 space-y-0.5 font-mono">
-              <p>Mon–Fri: 07:00 – 17:00</p>
-              <p>Sat: 08:00 – 16:00 · Sun: 08:00 – 14:00</p>
+              {BRAND_PROFILE.openingHours.map((item) => (
+                <p key={item.day}>{item.day}: {item.hours}</p>
+              ))}
             </div>
           </div>
         </div>
       )}
 
-      {/* Centered Vertical Reel Stage */}
+      {/* Main visual browsing area */}
       <div className="relative z-10 w-full h-full flex items-center justify-center">
         <div className="relative w-full h-full md:h-[94dvh] md:max-w-[480px] lg:max-w-[520px] md:rounded-3xl md:border md:border-white/15 md:shadow-2xl overflow-hidden bg-black">
           {loading && feedItems.length === 0 ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-8 text-center bg-zinc-950">
-              <LifeCafeLogo size="lg" inverted className="h-12 w-auto animate-pulse" />
-              <p className="text-xs font-mono uppercase tracking-widest text-zinc-400">
-                Loading live café reels...
-              </p>
+              <LoaderCircle className="w-8 h-8 animate-spin text-amber-400" aria-label="Loading" role="status" />
             </div>
           ) : feedItems.length === 0 ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-8 text-center bg-zinc-950">
               <Coffee className="w-10 h-10 text-zinc-500" />
               <h2 className="font-serif text-xl font-bold text-white">
-                No {mode === 'home' ? 'reel items' : `${mode} items`} published yet
+                No {mode === 'home' ? 'items' : `${mode} items`} published yet
               </h2>
               <p className="text-xs text-zinc-400 max-w-xs">
                 Items published in the Life Café Staff Portal will appear here automatically.
@@ -1076,7 +1084,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                   onClick={() => handleNavJump('home')}
                   className="mt-2 px-4 py-2 rounded-xl bg-white text-black text-xs font-bold"
                 >
-                  Back to Home Reel
+                  Back to Home
                 </button>
               )}
             </div>
@@ -1385,7 +1393,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                   </div>
                 </div>
 
-                {/* Subtle Bottom Footer Links (No Inquiry link per user preference) */}
+                {/* Subtle bottom navigation links */}
                 <div className="flex items-center justify-center gap-3 text-xs text-zinc-300 pt-0.5 pointer-events-auto touch-none">
                   {mode !== 'home' && (
                     <>
@@ -1393,7 +1401,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                         onClick={() => handleNavJump('home')}
                         className="hover:text-white transition-colors"
                       >
-                        Home Reel
+                        Home
                       </button>
                       <span aria-hidden="true">·</span>
                     </>
@@ -1447,7 +1455,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
             onClick={() => scrollToIndex(Math.max(0, activeIndex - 1))}
             disabled={feedItems.length === 0 || activeIndex === 0}
             className="min-h-[44px] min-w-[44px] p-2.5 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30 border border-white/15 text-white flex items-center justify-center transition-colors"
-            aria-label="Previous reel item"
+            aria-label="Previous item"
           >
             <ChevronUp className="w-5 h-5" />
           </button>
@@ -1473,7 +1481,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
             }
             disabled={feedItems.length === 0 || activeIndex >= feedItems.length - 1}
             className="min-h-[44px] min-w-[44px] p-2.5 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30 border border-white/15 text-white flex items-center justify-center transition-colors"
-            aria-label="Next reel item"
+            aria-label="Next item"
           >
             <ChevronDown className="w-5 h-5" />
           </button>
@@ -1521,7 +1529,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
               <p className="text-[11px] font-mono text-zinc-300 uppercase tracking-[0.2em] font-semibold">
                 Explore Life Café
               </p>
-              <span className="text-[11px] font-mono text-amber-400">Pretoria</span>
+              <span className="text-[11px] font-mono text-amber-400">Witbank</span>
             </div>
 
             <nav className="flex flex-col space-y-1.5" aria-label="Main navigation">
@@ -1584,6 +1592,12 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
 
             <div className="pt-4 border-t border-white/15 flex flex-col items-center gap-3">
               <button
+                onClick={() => { setMenuOpen(false); onOpenAccount(); }}
+                className="w-full min-h-[46px] px-5 py-2.5 rounded-2xl border border-white/20 bg-white/10 hover:bg-white/20 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors"
+              >
+                <UserRound className="w-4 h-4" /> Account &amp; orders
+              </button>
+              <button
                 onClick={() => {
                   setMenuOpen(false);
                   onOpenBasket();
@@ -1591,7 +1605,17 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                 className="w-full min-h-[46px] px-5 py-2.5 rounded-2xl bg-white hover:bg-zinc-200 text-black text-sm font-extrabold flex items-center justify-center gap-2 shadow-lg transition-colors"
               >
                 <ShoppingBag className="w-4 h-4" />
-                Open Inquiry List ({basketCount})
+                View Cart ({basketCount})
+              </button>
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenBooking();
+                }}
+                className="w-full min-h-[46px] px-5 py-2.5 rounded-2xl border border-white/20 bg-white/10 hover:bg-white/20 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors"
+              >
+                <Calendar className="w-4 h-4" />
+                Reserve a Table
               </button>
               <p className="text-[11px] text-zinc-300 font-mono text-center">
                 {BRAND_PROFILE.phone} · {BRAND_PROFILE.location}
@@ -1615,7 +1639,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
             <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
               <div>
                 <h3 className="font-serif text-lg font-bold text-zinc-900">
-                  {bookingItem.kind === 'venue' ? 'Reserve Venue Space' : 'Book Catering Package'}
+                  {bookingItem.kind === 'venue' ? 'Book Venue' : 'Order Catering'}
                 </h3>
                 <p className="text-xs text-zinc-600 font-medium">
                   {bookingItem.title}
@@ -1638,7 +1662,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                 <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
                   <Check className="w-6 h-6" />
                 </div>
-                <h4 className="text-base font-bold text-zinc-900">Booking Request Received!</h4>
+                <h4 className="text-base font-bold text-zinc-900">{bookingItem.kind === 'venue' ? 'Booking Request Received!' : 'Catering Order Received!'}</h4>
                 <p className="text-xs text-zinc-600 leading-relaxed">
                   Thank you, {bookingName}. Our hospitality manager will confirm availability for {bookingDate} at {bookingTime} shortly.
                 </p>
@@ -1646,7 +1670,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                   onClick={() => setBookingItem(null)}
                   className="px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold"
                 >
-                  Back to Reel
+                  Back
                 </button>
               </div>
             ) : (
@@ -1734,7 +1758,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                   className="w-full min-h-[44px] py-3 rounded-xl bg-black text-white text-xs font-bold hover:bg-zinc-800 disabled:opacity-60 flex items-center justify-center gap-2"
                 >
                   <Send className="w-4 h-4" />
-                  {bookingSubmitting ? 'Submitting...' : 'Confirm Booking Request'}
+                  {bookingSubmitting ? 'Submitting...' : bookingItem.kind === 'venue' ? 'Request Venue Booking' : 'Place Catering Order'}
                 </button>
               </form>
             )}
@@ -1866,7 +1890,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                   onClick={() => setAskItem(null)}
                   className="px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold"
                 >
-                  Back to Reel
+                  Back
                 </button>
               </div>
             ) : (

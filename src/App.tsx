@@ -1,28 +1,58 @@
 import React, { useEffect, useState } from 'react';
-import { testConnection } from './firebase';
+import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
+import { auth, testConnection } from './firebase';
 import { Navbar } from './components/Navbar';
 import { ReelHome } from './components/ReelHome';
 import { MenuExplorer } from './components/MenuExplorer';
 import { DrinksSection } from './components/DrinksSection';
-import { GallerySection } from './components/GallerySection';
 import { AboutSection } from './components/AboutSection';
 import { ContactSection } from './components/ContactSection';
 import { Footer } from './components/Footer';
-import { InquiryDrawer } from './components/InquiryDrawer';
-import { MenuItem, CoffeeDrink, InquiryBasketItem } from './types';
+import { OrderDrawer } from './components/OrderDrawer';
+import { PaymentResult } from './components/PaymentResult';
+import { TableReservationModal } from './components/TableReservationModal';
+import { CafeAccountPanel } from './components/CafeAccountPanel';
+import { MenuItem, CoffeeDrink, OrderBasketItem } from './types';
 
 export default function App() {
+  if (window.location.pathname === '/payment-result') return <PaymentResult />;
   const [activeTab, setActiveTab] = useState<string>('home');
-  const [basket, setBasket] = useState<InquiryBasketItem[]>([]);
+  const [basket, setBasket] = useState<OrderBasketItem[]>(() => {
+    try {
+      const saved = sessionStorage.getItem('lifeCafeBasket');
+      return saved ? JSON.parse(saved) as OrderBasketItem[] : [];
+    } catch { return []; }
+  });
   const [isBasketOpen, setIsBasketOpen] = useState<boolean>(false);
+  const [isBookingOpen, setIsBookingOpen] = useState(false);
+  const [isAccountOpen, setIsAccountOpen] = useState(false);
+  const [customerUser, setCustomerUser] = useState<User | null>(null);
 
   useEffect(() => {
     testConnection();
   }, []);
 
-  // Add menu item, drink, or reel item to inquiry basket
+  useEffect(() => {
+    if (!auth) return;
+    let active = true;
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!active) return;
+      setCustomerUser(user);
+      if (!user) {
+        try { await signInAnonymously(auth); }
+        catch (error) { console.warn('Browser guest sign-in is unavailable:', error); }
+      }
+    });
+    return () => { active = false; unsubscribe(); };
+  }, []);
+
+  useEffect(() => {
+    try { sessionStorage.setItem('lifeCafeBasket', JSON.stringify(basket)); } catch { /* Browser storage may be unavailable. */ }
+  }, [basket]);
+
+  // Add menu item, drink, or reel item to the order basket
   const handleAddToBasket = (
-    item: MenuItem | CoffeeDrink | { id: string; name: string; price: number },
+    item: MenuItem | CoffeeDrink | { id: string; name: string; price: number; catalog?: 'menuItems' | 'coffeeDrinks' },
     quantity: number = 1,
     option?: string
   ) => {
@@ -42,6 +72,7 @@ export default function App() {
           name: item.name,
           price: item.price,
           quantity,
+          catalog: ('catalog' in item && item.catalog) || ('caffeineLevel' in item ? 'coffeeDrinks' : 'menuItems'),
           specialNotes: option,
         },
       ];
@@ -58,7 +89,7 @@ export default function App() {
           }
           return item;
         })
-        .filter(Boolean) as InquiryBasketItem[];
+        .filter(Boolean) as OrderBasketItem[];
     });
   };
 
@@ -90,6 +121,8 @@ export default function App() {
             onAddToBasket={handleAddToBasket}
             basketCount={totalBasketCount}
             onOpenBasket={() => setIsBasketOpen(true)}
+            onOpenBooking={() => setIsBookingOpen(true)}
+            onOpenAccount={() => setIsAccountOpen(true)}
           />
         </main>
       ) : (
@@ -99,6 +132,8 @@ export default function App() {
             setActiveTab={setActiveTab}
             basketCount={totalBasketCount}
             onOpenBasket={() => setIsBasketOpen(true)}
+            onOpenBooking={() => setIsBookingOpen(true)}
+            onOpenAccount={() => setIsAccountOpen(true)}
           />
 
           <div className="flex-1 flex flex-col min-w-0">
@@ -111,7 +146,6 @@ export default function App() {
                 <DrinksSection onAddToBasket={handleAddToBasket} />
               )}
 
-              {activeTab === 'gallery' && <GallerySection />}
 
               {activeTab === 'about' && (
                 <AboutSection
@@ -128,7 +162,7 @@ export default function App() {
         </>
       )}
 
-      <InquiryDrawer
+      <OrderDrawer
         isOpen={isBasketOpen}
         onClose={() => setIsBasketOpen(false)}
         basket={basket}
@@ -136,6 +170,8 @@ export default function App() {
         onRemoveItem={handleRemoveItem}
         onClearBasket={handleClearBasket}
       />
+      {isBookingOpen && <TableReservationModal onClose={() => setIsBookingOpen(false)} />}
+      {isAccountOpen && <CafeAccountPanel user={customerUser} onClose={() => setIsAccountOpen(false)} />}
     </div>
   );
 }

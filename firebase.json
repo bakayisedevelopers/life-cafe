@@ -2,6 +2,13 @@
   "firestore": {
     "rules": "firestore.rules"
   },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "disallowLegacyRuntimeConfig": true
+    }
+  ],
   "hosting": [
     {
       "target": "main",
@@ -12,6 +19,20 @@
         "**/node_modules/**"
       ],
       "rewrites": [
+        {
+          "source": "/webhooks/whatsapp",
+          "function": {
+            "functionId": "whatsappWebhook",
+            "region": "us-central1"
+          }
+        },
+        {
+          "source": "/webhooks/paystack",
+          "function": {
+            "functionId": "paystackWebhook",
+            "region": "us-central1"
+          }
+        },
         {
           "source": "**",
           "destination": "/index.html"

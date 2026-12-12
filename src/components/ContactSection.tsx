@@ -18,7 +18,7 @@ export const ContactSection: React.FC = () => {
   const [msgForm, setMsgForm] = useState({
     name: '',
     email: '',
-    subject: 'General Enquiry',
+    subject: 'General Inquiry',
     message: ''
   });
 
@@ -115,9 +115,9 @@ export const ContactSection: React.FC = () => {
                   <Phone className="w-5 h-5 text-zinc-900 shrink-0" />
                   <div>
                     <span className="text-zinc-500 block text-[11px]">Phone</span>
-                    <a href={`tel:${BRAND_PROFILE.phone}`} className="text-zinc-900 font-bold hover:underline">
+                    <span className="text-zinc-900 font-bold">
                       {BRAND_PROFILE.phone}
-                    </a>
+                    </span>
                   </div>
                 </div>
 
@@ -125,9 +125,9 @@ export const ContactSection: React.FC = () => {
                   <MessageSquare className="w-5 h-5 text-zinc-900 shrink-0" />
                   <div>
                     <span className="text-zinc-500 block text-[11px]">WhatsApp</span>
-                    <a href={`https://wa.me/${BRAND_PROFILE.whatsapp.replace(/[^0-9]/g, '')}`} target="_blank" rel="noreferrer" className="text-zinc-900 font-bold hover:underline">
+                    <span className="text-zinc-900 font-bold">
                       {BRAND_PROFILE.whatsapp}
-                    </a>
+                    </span>
                   </div>
                 </div>
 
@@ -135,15 +135,15 @@ export const ContactSection: React.FC = () => {
                   <Mail className="w-5 h-5 text-zinc-900 shrink-0" />
                   <div>
                     <span className="text-zinc-500 block text-[11px]">Email</span>
-                    <a href={`mailto:${BRAND_PROFILE.email}`} className="text-zinc-900 font-medium hover:underline">
+                    <span className="text-zinc-900 font-medium">
                       {BRAND_PROFILE.email}
-                    </a>
+                    </span>
                   </div>
                 </div>
               </div>
 
               <a
-                href={`https://maps.google.com/?q=${encodeURIComponent('New Life Church')}`}
+                href={`https://maps.google.com/?q=${encodeURIComponent(`${BRAND_PROFILE.location}, ${BRAND_PROFILE.address}`)}`}
                 target="_blank"
                 rel="noreferrer"
                 className="w-full mt-2 py-3 rounded-xl bg-black text-white font-extrabold text-xs flex items-center justify-center gap-2 hover:bg-zinc-800 transition-all shadow-xs"
@@ -214,7 +214,9 @@ export const ContactSection: React.FC = () => {
                       onChange={e => setMsgForm({ ...msgForm, subject: e.target.value })}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 border border-zinc-200 text-zinc-900 text-sm focus:outline-none focus:border-zinc-900"
                     >
-                      <option>General Enquiry</option>
+                      <option>General Inquiry</option>
+                      <option>Booking Inquiry</option>
+                      <option>Order Inquiry</option>
                       <option>Table Reservation</option>
                       <option>Function & Catering</option>
                       <option>Coffee & Menu Questions</option>

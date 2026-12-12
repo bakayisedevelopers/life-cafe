@@ -40,7 +40,7 @@ import type {
   EventRsvpRecord,
   FunctionBookingRecord,
   MenuCategory,
-  MenuInquiryRecord,
+  MenuOrderRecord,
   MenuItemRecord,
   ServiceCatalogueRecord,
   ServiceType,
@@ -148,6 +148,30 @@ export async function testConnection(): Promise<void> {
       console.error('Please check your Firebase configuration.');
     }
     console.warn('Firestore connection check:', error);
+  }
+}
+
+export type CafeOpenOverride = 'auto' | 'open' | 'closed';
+
+export async function getCafeOpenOverride(): Promise<CafeOpenOverride> {
+  try {
+    const snapshot = await getDoc(doc(db, 'siteSettings', 'cafeOpenStatus'));
+    const mode = snapshot.data()?.mode;
+    return mode === 'open' || mode === 'closed' ? mode : 'auto';
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, 'siteSettings/cafeOpenStatus');
+  }
+}
+
+export async function setCafeOpenOverride(mode: CafeOpenOverride): Promise<void> {
+  try {
+    await setDoc(doc(db, 'siteSettings', 'cafeOpenStatus'), {
+      mode,
+      updatedAt: serverTimestamp(),
+      updatedBy: auth.currentUser?.uid || '',
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'siteSettings/cafeOpenStatus');
   }
 }
 
@@ -761,8 +785,8 @@ export async function seedStarterCatalogues(): Promise<void> {
 
 // --- Customer Inquiries, Bookings, Messages, RSVPs ---
 
-export async function listMenuInquiries(): Promise<MenuInquiryRecord[]> {
-  const path = 'menuInquiries';
+export async function listMenuOrders(): Promise<MenuOrderRecord[]> {
+  const path = 'menuOrders';
   try {
     const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(100));
     const snap = await getDocs(q);
@@ -775,7 +799,14 @@ export async function listMenuInquiries(): Promise<MenuInquiryRecord[]> {
         notes: String(data.notes || ''),
         items: Array.isArray(data.items) ? data.items : [],
         estimatedTotal: Number(data.estimatedTotal) || 0,
-        status: (data.status as MenuInquiryRecord['status']) || 'pending',
+        email: String(data.email || ''),
+        paymentStatus: (data.paymentStatus as MenuOrderRecord['paymentStatus']) || 'not_recorded',
+        fulfillment: data.fulfillment === 'dine-in' ? 'dine-in' : data.fulfillment === 'pickup' ? 'pickup' : undefined,
+        arrivalDate: String(data.arrivalDate || ''),
+        arrivalTime: String(data.arrivalTime || ''),
+        source: String(data.source || 'website'),
+        cancellationRequested: data.cancellationRequested === true,
+        status: (data.status as MenuOrderRecord['status']) || 'pending',
         createdAt: data.createdAt,
       };
     });
@@ -784,22 +815,22 @@ export async function listMenuInquiries(): Promise<MenuInquiryRecord[]> {
   }
 }
 
-export async function updateMenuInquiryStatus(
+export async function updateMenuOrderStatus(
   id: string,
-  status: MenuInquiryRecord['status']
+  status: MenuOrderRecord['status']
 ): Promise<void> {
-  const path = `menuInquiries/${id}`;
+  const path = `menuOrders/${id}`;
   try {
-    await updateDoc(doc(db, 'menuInquiries', id), { status });
+    await updateDoc(doc(db, 'menuOrders', id), { status });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }
 
-export async function deleteMenuInquiry(id: string): Promise<void> {
-  const path = `menuInquiries/${id}`;
+export async function deleteMenuOrder(id: string): Promise<void> {
+  const path = `menuOrders/${id}`;
   try {
-    await deleteDoc(doc(db, 'menuInquiries', id));
+    await deleteDoc(doc(db, 'menuOrders', id));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
@@ -808,12 +839,15 @@ export async function deleteMenuInquiry(id: string): Promise<void> {
 export async function listFunctionBookings(): Promise<FunctionBookingRecord[]> {
   const path = 'functionBookings';
   try {
-    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(100));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => {
+    const [bookingSnap, cateringSnap] = await Promise.all([
+      getDocs(query(collection(db, 'functionBookings'), orderBy('createdAt', 'desc'), limit(100))),
+      getDocs(query(collection(db, 'cateringOrders'), orderBy('createdAt', 'desc'), limit(100))),
+    ]);
+    return [...bookingSnap.docs.map((d) => ({ d, collectionPath: 'functionBookings' as const })), ...cateringSnap.docs.map((d) => ({ d, collectionPath: 'cateringOrders' as const }))].map(({ d, collectionPath }) => {
       const data = d.data();
       return {
         id: d.id,
+        collectionPath,
         name: String(data.name || ''),
         email: String(data.email || ''),
         phone: String(data.phone || ''),
@@ -825,6 +859,10 @@ export async function listFunctionBookings(): Promise<FunctionBookingRecord[]> {
         selectedPlatters: Array.isArray(data.selectedPlatters)
           ? data.selectedPlatters.map(String)
           : [],
+        source: String(data.source || 'website'),
+        assignedWaiterId: typeof data.assignedWaiterId === 'string' ? data.assignedWaiterId : null,
+        assignedWaiterName: String(data.assignedWaiterName || ''),
+        assignmentStatus: String(data.assignmentStatus || ''),
         status: (data.status as FunctionBookingRecord['status']) || 'pending',
         createdAt: data.createdAt,
       };
@@ -836,20 +874,33 @@ export async function listFunctionBookings(): Promise<FunctionBookingRecord[]> {
 
 export async function updateFunctionBookingStatus(
   id: string,
-  status: FunctionBookingRecord['status']
+  status: FunctionBookingRecord['status'],
+  collectionPath: FunctionBookingRecord['collectionPath'] = 'functionBookings'
 ): Promise<void> {
-  const path = `functionBookings/${id}`;
+  const path = `${collectionPath}/${id}`;
   try {
-    await updateDoc(doc(db, 'functionBookings', id), { status });
+    await updateDoc(doc(db, collectionPath, id), { status });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }
 
-export async function deleteFunctionBooking(id: string): Promise<void> {
-  const path = `functionBookings/${id}`;
+export async function updateFunctionBookingWaiter(id: string, waiterId: string, waiterName: string): Promise<void> {
   try {
-    await deleteDoc(doc(db, 'functionBookings', id));
+    await updateDoc(doc(db, 'functionBookings', id), {
+      assignedWaiterId: waiterId,
+      assignedWaiterName: waiterName,
+      assignmentStatus: 'assigned',
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `functionBookings/${id}`);
+  }
+}
+
+export async function deleteFunctionBooking(id: string, collectionPath: FunctionBookingRecord['collectionPath'] = 'functionBookings'): Promise<void> {
+  const path = `${collectionPath}/${id}`;
+  try {
+    await deleteDoc(doc(db, collectionPath, id));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }

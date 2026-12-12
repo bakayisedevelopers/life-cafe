@@ -69,7 +69,7 @@ export interface ServiceCatalogueRecord {
   updatedAt?: unknown;
 }
 
-export interface MenuInquiryRecord {
+export interface MenuOrderRecord {
   id: string;
   customerName: string;
   phone: string;
@@ -82,12 +82,20 @@ export interface MenuInquiryRecord {
     specialNotes?: string;
   }[];
   estimatedTotal: number;
+  email?: string;
+  paymentStatus?: 'pending' | 'paid' | 'not_recorded';
+  fulfillment?: 'pickup' | 'dine-in';
+  arrivalDate?: string;
+  arrivalTime?: string;
+  source?: 'website' | 'whatsapp' | string;
+  cancellationRequested?: boolean;
   status: 'pending' | 'confirmed' | 'completed' | 'cancelled';
   createdAt?: unknown;
 }
 
 export interface FunctionBookingRecord {
   id: string;
+  collectionPath?: 'functionBookings' | 'cateringOrders';
   name: string;
   email: string;
   phone: string;
@@ -97,6 +105,10 @@ export interface FunctionBookingRecord {
   eventType: string;
   notes: string;
   selectedPlatters: string[];
+  source?: 'website' | 'whatsapp' | string;
+  assignedWaiterId?: string | null;
+  assignedWaiterName?: string;
+  assignmentStatus?: 'assigned' | 'unassigned' | string;
   status: 'pending' | 'confirmed' | 'cancelled';
   createdAt?: unknown;
 }

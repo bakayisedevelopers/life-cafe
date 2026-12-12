@@ -262,7 +262,7 @@ export const REEL_FEED_ITEMS: ReelFeedItem[] = [
         timeLabel: '4d ago',
       },
     ],
-    orderLabel: 'Explore Venue Reel',
+    orderLabel: 'Explore Venue',
     targetTab: 'venue',
   },
   {
@@ -289,7 +289,7 @@ export const REEL_FEED_ITEMS: ReelFeedItem[] = [
         timeLabel: '1w ago',
       },
     ],
-    orderLabel: 'Explore Catering Reel',
+    orderLabel: 'Explore Catering',
     targetTab: 'catering',
   },
 ];

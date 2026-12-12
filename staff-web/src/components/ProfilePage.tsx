@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   Bell,
   Check,
+  Clock3,
   Edit3,
   ExternalLink,
   LogOut,
@@ -11,7 +12,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { signOutStaff, updateStaffProfileName } from '../firebase';
+import { getCafeOpenOverride, setCafeOpenOverride, signOutStaff, updateStaffProfileName, type CafeOpenOverride } from '../firebase';
 
 interface ProfilePageProps {
   user: User;
@@ -53,6 +54,28 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [savingName, setSavingName] = useState(false);
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [openOverride, setOpenOverride] = useState<CafeOpenOverride>('auto');
+  const [savingOpenOverride, setSavingOpenOverride] = useState(false);
+  const [openOverrideError, setOpenOverrideError] = useState<string | null>(null);
+
+  useEffect(() => {
+    getCafeOpenOverride().then(setOpenOverride).catch((error) => {
+      setOpenOverrideError(error instanceof Error ? error.message : 'Unable to load café status.');
+    });
+  }, []);
+
+  const handleOpenOverrideChange = async (mode: CafeOpenOverride) => {
+    setSavingOpenOverride(true);
+    setOpenOverrideError(null);
+    try {
+      await setCafeOpenOverride(mode);
+      setOpenOverride(mode);
+    } catch (error) {
+      setOpenOverrideError(error instanceof Error ? error.message : 'Unable to update café status.');
+    } finally {
+      setSavingOpenOverride(false);
+    }
+  };
 
   const displayName = user.displayName || user.email?.split('@')[0] || 'Staff';
   const initials =
@@ -201,6 +224,35 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         <div className="px-5 py-4 flex items-center gap-2">
           <SlidersHorizontal className="w-4 h-4 text-zinc-700" />
           <h3 className="font-serif text-base font-bold text-zinc-900">Settings</h3>
+        </div>
+
+        <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Clock3 className="w-4 h-4 text-zinc-500 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs font-bold text-zinc-900">Customer-facing open status</p>
+              <p className="text-[11px] text-zinc-500">Automatic hours or force the café open or closed.</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 sm:justify-end">
+            {([
+              ['auto', 'Automatic'],
+              ['open', 'Force Open'],
+              ['closed', 'Force Closed'],
+            ] as const).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                disabled={savingOpenOverride}
+                onClick={() => handleOpenOverrideChange(mode)}
+                aria-pressed={openOverride === mode}
+                className={`px-3 py-2 rounded-lg text-xs font-bold border transition-colors disabled:opacity-50 ${openOverride === mode ? 'bg-black text-white border-black' : 'bg-white text-zinc-700 border-zinc-200 hover:border-zinc-400'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {openOverrideError && <p className="w-full text-xs text-red-700">{openOverrideError}</p>}
         </div>
 
         <button

@@ -21,7 +21,7 @@ import {
   listContactMessages,
   listEventRsvps,
   listFunctionBookings,
-  listMenuInquiries,
+  listMenuOrders,
   listMenuItems,
   listServiceCatalogues,
   listStaffMembers,
@@ -36,7 +36,7 @@ import type {
   ContactMessageRecord,
   EventRsvpRecord,
   FunctionBookingRecord,
-  MenuInquiryRecord,
+  MenuOrderRecord,
   MenuItemRecord,
   ServiceCatalogueRecord,
   StaffMemberRecord,
@@ -64,7 +64,7 @@ export default function App() {
   const [menuItems, setMenuItems] = useState<MenuItemRecord[]>([]);
   const [drinks, setDrinks] = useState<CoffeeDrinkRecord[]>([]);
   const [services, setServices] = useState<ServiceCatalogueRecord[]>([]);
-  const [inquiries, setInquiries] = useState<MenuInquiryRecord[]>([]);
+  const [orders, setOrders] = useState<MenuOrderRecord[]>([]);
   const [bookings, setBookings] = useState<FunctionBookingRecord[]>([]);
   const [messages, setMessages] = useState<ContactMessageRecord[]>([]);
   const [rsvps, setRsvps] = useState<EventRsvpRecord[]>([]);
@@ -114,7 +114,7 @@ export default function App() {
         menuData,
         drinkData,
         serviceData,
-        inquiryData,
+        orderData,
         bookingData,
         messageData,
         rsvpData,
@@ -125,7 +125,7 @@ export default function App() {
         listMenuItems(),
         listCoffeeDrinks(),
         listServiceCatalogues(),
-        listMenuInquiries(),
+        listMenuOrders(),
         listFunctionBookings(),
         listContactMessages(),
         listEventRsvps(),
@@ -136,7 +136,7 @@ export default function App() {
       setMenuItems(menuData);
       setDrinks(drinkData);
       setServices(serviceData);
-      setInquiries(inquiryData);
+      setOrders(orderData);
       setBookings(bookingData);
       setMessages(messageData);
       setRsvps(rsvpData);
@@ -202,7 +202,7 @@ export default function App() {
 
   const pendingRequests = staffAccessRequests.filter((r) => r.status === 'pending');
   const pendingNotificationsCount =
-    inquiries.filter((i) => i.status === 'pending').length +
+    orders.filter((i) => i.status === 'pending').length +
     bookings.filter((b) => b.status === 'pending').length +
     messages.filter((m) => m.status === 'unread').length +
     pendingRequests.length;
@@ -231,6 +231,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900 flex flex-col font-sans">
       {/* Top Row: Signed-in User (Left) + Notifications Icon Only (Right) */}
+      <div className="sticky top-0 z-40 w-full bg-zinc-50/95 backdrop-blur-md border-b border-zinc-200">
       <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-1 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-black text-white font-serif text-sm font-bold flex items-center justify-center shrink-0">
@@ -264,6 +265,7 @@ export default function App() {
           )}
         </button>
       </div>
+      </div>
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28">
@@ -281,7 +283,7 @@ export default function App() {
             staffAccounts={staffAccounts}
             staffMembers={staffMembers}
             staffAccessRequests={staffAccessRequests}
-            inquiries={inquiries}
+            orders={orders}
             bookings={bookings}
             messages={messages}
             pendingNotificationsCount={pendingNotificationsCount}
@@ -326,7 +328,7 @@ export default function App() {
             staffAccounts={staffAccounts}
             requests={staffAccessRequests}
             staffMembers={staffMembers}
-            inquiries={inquiries}
+            orders={orders}
             bookings={bookings}
             messages={messages}
             rsvps={rsvps}
@@ -346,10 +348,11 @@ export default function App() {
 
         {activeTab === 'notifications' && (
           <NotificationsPage
-            inquiries={inquiries}
+            orders={orders}
             bookings={bookings}
             messages={messages}
             rsvps={rsvps}
+            staffMembers={staffMembers}
             pendingRequests={pendingRequests}
             onRefresh={loadAllData}
             onNavigate={setActiveTab}

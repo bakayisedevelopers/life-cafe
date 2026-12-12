@@ -1,6 +1,4 @@
-import { CafeValue, TeamMember, CommunityEvent, GalleryItem } from '../types';
-import lifeCafeHeroImg from '../assets/images/life_cafe_hero_1785517584856.jpg';
-import signatureDirtyChaiImg from '../assets/images/signature_dirty_chai_1785517600656.jpg';
+import { CafeValue, TeamMember, CommunityEvent } from '../types';
 
 export const BRAND_PROFILE = {
   name: 'Life Café',
@@ -8,17 +6,18 @@ export const BRAND_PROFILE = {
   tagline: 'Where Great Coffee Meets Genuine Community',
   secondaryTagline: 'Fresh food. Specialty coffee. Meaningful connection. Come in. Slow down. Stay awhile. There\'s always a seat waiting for you.',
   motto: 'We believe hospitality is ministry.',
-  location: 'New Life Church Campus, Main Atrium',
-  address: '1 Life Way, Community Drive, New Life Church',
-  phone: '+27 (0) 11 987 6543',
-  whatsapp: '+27 (0) 82 123 4567',
-  email: 'info@lifecafe.co.za',
+  location: 'New Life Church, Witbank Main Campus',
+  address: '8 Beatrix Str, Del Judor Proper, Emalahleni, 1035',
+  phone: 'To be confirmed',
+  whatsapp: 'To be confirmed',
+  email: 'To be confirmed',
   wifiName: 'LifeCafe_Guest_Free',
   wifiPass: 'EveryoneBelongs2026',
   openingHours: [
-    { day: 'Monday - Friday', hours: '07:00 AM - 05:00 PM', isOpenToday: true },
-    { day: 'Saturday', hours: '08:00 AM - 04:00 PM', isOpenToday: true },
-    { day: 'Sunday', hours: '08:00 AM - 02:00 PM (Fellowship Lounge)', isOpenToday: true }
+    { day: 'Monday - Friday', hours: '08:00 - 15:30', isOpenToday: true },
+    { day: 'Saturday', hours: 'Closed', isOpenToday: false },
+    { day: 'Sunday', hours: 'During services: 07:45, 09:30, 11:15 & 18:00', isOpenToday: true },
+    { day: 'Public Holidays', hours: 'Closed', isOpenToday: false }
   ],
   story: `Life Café was established to create a place where hospitality becomes ministry. It has grown into a vibrant gathering place serving both the church and wider community while remaining true to its purpose of serving with excellence. Nestled within the heart of New Life Church, Life Café is a welcoming community space where exceptional coffee, wholesome food, genuine connection, and faith naturally come together.`,
   mission: 'To create meaningful spaces where people experience genuine hospitality, quality food and coffee, authentic community, and the love of Christ through everyday moments.',
@@ -58,7 +57,6 @@ export const VALUES: CafeValue[] = [
     iconName: 'Sparkles'
   }
 ];
-
 export const WHO_WE_SERVE = [
   { title: 'Families', description: 'Kid-friendly meals, spacious seating, and warm smiles.' },
   { title: 'Professionals', description: 'Business-friendly workspace with free high-speed Wi-Fi & quiet power nooks.' },
@@ -135,50 +133,5 @@ export const COMMUNITY_EVENTS: CommunityEvent[] = [
     description: 'Join us before and after New Life Church services for post-sermon discussions, cappuccinos, and family breakfast buns.',
     location: 'Entire Life Café & Courtyard',
     image: 'https://images.unsplash.com/photo-1442512595331-e89e73853f31?auto=format&fit=crop&q=80&w=800'
-  }
-];
-
-export const GALLERY_ITEMS: GalleryItem[] = [
-  {
-    id: 'gallery-1',
-    title: 'Artisan Latte Art',
-    category: 'coffee',
-    image: lifeCafeHeroImg,
-    caption: 'Our Cappuccino served in signature white ceramic with custom latte art.'
-  },
-  {
-    id: 'gallery-2',
-    title: 'Signature Dirty Chai',
-    category: 'coffee',
-    image: signatureDirtyChaiImg,
-    caption: 'A delicious combination of authentic chai spices, espresso, and steamed milk.'
-  },
-  {
-    id: 'gallery-3',
-    title: 'Fresh Breakfast Quesadilla',
-    category: 'food',
-    image: 'https://images.unsplash.com/photo-1618040996337-56904b7850b9?auto=format&fit=crop&q=80&w=800',
-    caption: 'Golden grilled breakfast quesadilla packed with scrambled eggs and cheese.'
-  },
-  {
-    id: 'gallery-4',
-    title: 'Warm Wooden Acoustic Interior',
-    category: 'vibe',
-    image: 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&q=80&w=800',
-    caption: 'Dark charcoal walls paired with acoustic wood slatting and warm greenery.'
-  },
-  {
-    id: 'gallery-5',
-    title: 'Sunrise Avo Toastie',
-    category: 'food',
-    image: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&q=80&w=800',
-    caption: 'Our signature homemade bread toasted with spiced avo and fried egg.'
-  },
-  {
-    id: 'gallery-6',
-    title: 'Community Gathering at Life Café',
-    category: 'community',
-    image: 'https://images.unsplash.com/photo-1511632765486-a01980e01a18?auto=format&fit=crop&q=80&w=800',
-    caption: 'Friends and local entrepreneurs connecting around a table.'
   }
 ];

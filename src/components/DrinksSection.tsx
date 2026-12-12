@@ -284,7 +284,7 @@ export const DrinksSection: React.FC<DrinksSectionProps> = ({ onAddToBasket }) =
                       }`}
                     >
                       {isAdded ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-                      {isAdded ? 'Added' : 'Add to Inquiry'}
+                      {isAdded ? 'Added' : 'Add to Cart'}
                     </button>
                   </div>
                 </div>

@@ -378,7 +378,7 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
                         ) : (
                           <>
                             <Plus className="w-3.5 h-3.5" />
-                            Add to Inquiry
+                            Add to Cart
                           </>
                         )}
                       </button>
@@ -477,7 +477,7 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
                   className="px-5 py-2.5 rounded-xl bg-black text-white font-extrabold text-xs hover:bg-zinc-800 flex items-center gap-1.5 shadow-md"
                 >
                   <ShoppingBag className="w-4 h-4" />
-                  Add to Inquiry Basket
+                  Add to Cart
                 </button>
               </div>
 

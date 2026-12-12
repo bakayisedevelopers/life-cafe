@@ -7,32 +7,38 @@ import {
   MapPin, 
   ShoppingBag, 
   Calendar,
-  Wifi
+  Wifi,
+  UserRound
 } from 'lucide-react';
 import { BRAND_PROFILE } from '../data/cafeData';
 import { ZebraHeaderBorder } from './ZebraBorder';
 import { LifeCafeLogo } from './Logo';
+import { useCafeOpenStatus } from '../useCafeOpenStatus';
 
 interface NavbarProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
   basketCount: number;
   onOpenBasket: () => void;
+  onOpenBooking: () => void;
+  onOpenAccount: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ 
   activeTab, 
   setActiveTab, 
   basketCount,
-  onOpenBasket 
+  onOpenBasket,
+  onOpenBooking,
+  onOpenAccount,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const cafeIsOpen = useCafeOpenStatus();
 
   const primaryNavItems = [
-    { id: 'home', label: 'Home Reel' },
+    { id: 'home', label: 'Home' },
     { id: 'menu', label: 'Our Menu' },
     { id: 'drinks', label: 'Signature Drinks' },
-    { id: 'gallery', label: 'Gallery' },
     { id: 'about', label: 'About Us' },
     { id: 'contact', label: 'Contact' },
   ];
@@ -82,10 +88,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
 
             {/* Center Status Indicators - Visible clearly in Navbar */}
-            <div className="flex items-center gap-2 sm:gap-3 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-xs shadow-xs">
-              <span className="flex items-center gap-1.5 text-emerald-900 font-bold">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                Open Now
+            <div className={`flex items-center gap-2 sm:gap-3 px-3 py-1.5 rounded-full border text-xs shadow-xs ${cafeIsOpen ? 'bg-emerald-50 border-emerald-200' : 'bg-zinc-100 border-zinc-200'}`}>
+              <span className={`flex items-center gap-1.5 font-bold ${cafeIsOpen ? 'text-emerald-900' : 'text-zinc-700'}`}>
+                <span className={`w-2 h-2 rounded-full ${cafeIsOpen ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-400'}`} />
+                {cafeIsOpen ? 'Open Now' : 'Closed'}
               </span>
               <span className="text-emerald-300">•</span>
               <span className="flex items-center gap-1.5 text-zinc-700 font-medium">
@@ -96,15 +102,21 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             {/* Right Side Header Items */}
             <div className="flex items-center gap-3 sm:gap-6">
-              {/* Inquiry List Trigger */}
+              <button onClick={onOpenAccount} className="flex items-center gap-1.5 rounded-xl border border-zinc-300 px-2.5 py-2 text-xs font-bold text-zinc-800 hover:bg-zinc-100 sm:px-3" title="Account and order history">
+                <UserRound className="h-4 w-4" /><span className="hidden md:inline">Account</span>
+              </button>
+              <button onClick={onOpenBooking} className="flex items-center gap-1.5 rounded-xl border border-zinc-300 px-2.5 py-2 text-xs font-bold text-zinc-800 hover:bg-zinc-100 sm:px-3" title="Reserve a table">
+                <Calendar className="h-4 w-4" /><span className="hidden md:inline">Reserve</span>
+              </button>
+              {/* Cart Trigger */}
               <button
                 onClick={onOpenBasket}
                 className="flex items-center gap-2 text-zinc-700 hover:text-black transition-colors focus:outline-none relative py-1.5"
-                title="View Inquiry List"
+                title="View Cart"
               >
                 <ShoppingBag className="w-5 h-5 text-zinc-800 hover:text-black transition-colors" />
                 <span className="hidden sm:inline-block text-sm font-bold tracking-wide text-zinc-900">
-                  Inquiry List
+                  Cart
                 </span>
                 {basketCount > 0 && (
                   <span className="absolute -top-1.5 -right-2 w-4 h-4 bg-black text-white font-black text-[9px] rounded-full flex items-center justify-center shadow-md">
@@ -145,7 +157,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <p className="text-[11px] font-mono text-zinc-300 uppercase tracking-[0.2em] font-semibold">
                 Explore Life Café
               </p>
-              <span className="text-[11px] font-mono text-amber-400">Pretoria</span>
+              <span className="text-[11px] font-mono text-amber-400">Witbank</span>
             </div>
 
             <nav className="flex flex-col space-y-1.5 w-full" aria-label="Main navigation">
@@ -207,6 +219,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
 
             <div className="pt-4 border-t border-white/15 w-full flex flex-col items-center gap-3 text-center">
+              <button onClick={() => { setMobileMenuOpen(false); onOpenAccount(); }} className="w-full min-h-[46px] px-5 py-2.5 rounded-2xl border border-white/20 bg-white/10 hover:bg-white/20 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors">
+                <UserRound className="w-4 h-4" /> Account &amp; orders
+              </button>
               <button
                 onClick={() => {
                   setMobileMenuOpen(false);
@@ -215,11 +230,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className="w-full min-h-[46px] px-5 py-2.5 rounded-2xl bg-white hover:bg-zinc-200 text-black text-sm font-extrabold flex items-center justify-center gap-2 shadow-lg transition-colors"
               >
                 <ShoppingBag className="w-4 h-4" />
-                Open Inquiry List ({basketCount})
+                View Cart ({basketCount})
               </button>
 
               <p className="text-[11px] text-zinc-300 font-mono tracking-wider">
-                Call: {BRAND_PROFILE.phone} · Pretoria, GP
+                {BRAND_PROFILE.phone} · {BRAND_PROFILE.location}
               </p>
             </div>
           </div>
