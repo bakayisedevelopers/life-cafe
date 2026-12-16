@@ -18,7 +18,8 @@ import {
   updateServiceCatalogue,
 } from '../firebase';
 import type { ServiceCatalogueRecord } from '../types';
-import { StorageImagePicker } from './StorageImagePicker';
+import { MediaGalleryPicker } from './MediaGalleryPicker';
+import type { CafeMediaItem } from '../types';
 
 interface VenuesPageProps {
   services: ServiceCatalogueRecord[];
@@ -34,6 +35,7 @@ interface VenueFormState {
   serves: string;
   description: string;
   imageUrl: string;
+  mediaItems: CafeMediaItem[];
   highlightsText: string;
   isActive: boolean;
 }
@@ -46,6 +48,7 @@ const emptyForm = (): VenueFormState => ({
   serves: 'Up to 40 guests',
   description: '',
   imageUrl: '',
+  mediaItems: [],
   highlightsText: '',
   isActive: true,
 });
@@ -105,6 +108,7 @@ export const VenuesPage: React.FC<VenuesPageProps> = ({
       serves: svc.serves,
       description: svc.description,
       imageUrl: svc.imageUrl,
+      mediaItems: svc.mediaItems?.length ? svc.mediaItems : svc.imageUrl ? [{ url: svc.imageUrl, type: 'image' }] : [],
       highlightsText: svc.highlights.join(', '),
       isActive: svc.isActive,
     });
@@ -125,6 +129,7 @@ export const VenuesPage: React.FC<VenuesPageProps> = ({
         serves: form.serves,
         description: form.description,
         imageUrl: form.imageUrl,
+        mediaItems: form.mediaItems,
         highlights: form.highlightsText
           .split(',')
           .map((s) => s.trim())
@@ -154,6 +159,7 @@ export const VenuesPage: React.FC<VenuesPageProps> = ({
       serves: svc.serves,
       description: svc.description,
       imageUrl: svc.imageUrl,
+      mediaItems: svc.mediaItems || [],
       highlights: svc.highlights,
       isActive: !svc.isActive,
     });
@@ -522,9 +528,9 @@ export const VenuesPage: React.FC<VenuesPageProps> = ({
                 />
               </div>
 
-              <StorageImagePicker
-                value={form.imageUrl}
-                onChange={(url) => setForm({ ...form, imageUrl: url })}
+              <MediaGalleryPicker
+                value={form.mediaItems}
+                onChange={(mediaItems) => setForm({ ...form, mediaItems, imageUrl: mediaItems.find((media) => media.type === 'image')?.url || '' })}
               />
 
               <button

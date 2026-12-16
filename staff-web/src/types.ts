@@ -16,6 +16,11 @@ export type MenuCategory =
   | 'french_toast_omelette'
   | 'snacks_sides';
 
+export interface CafeMediaItem {
+  url: string;
+  type: 'image' | 'video';
+}
+
 export interface MenuItemRecord {
   id: string;
   name: string;
@@ -23,6 +28,7 @@ export interface MenuItemRecord {
   price: number;
   description: string;
   imageUrl: string;
+  mediaItems: CafeMediaItem[];
   isPopular: boolean;
   isSignature: boolean;
   isVegetarian: boolean;
@@ -41,6 +47,7 @@ export interface CoffeeDrinkRecord {
   price: number;
   description: string;
   imageUrl: string;
+  mediaItems: CafeMediaItem[];
   caffeineLevel: 'high' | 'medium' | 'decaf';
   temp: 'hot' | 'iced' | 'both';
   isSignature: boolean;
@@ -62,6 +69,7 @@ export interface ServiceCatalogueRecord {
   serves: string;
   description: string;
   imageUrl: string;
+  mediaItems: CafeMediaItem[];
   highlights: string[];
   isActive: boolean;
   createdBy: string;

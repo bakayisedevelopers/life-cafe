@@ -14,7 +14,8 @@ import {
 } from 'lucide-react';
 import { createCoffeeDrink, deleteCoffeeDrink, updateCoffeeDrink } from '../firebase';
 import type { CoffeeDrinkRecord } from '../types';
-import { StorageImagePicker } from './StorageImagePicker';
+import { MediaGalleryPicker } from './MediaGalleryPicker';
+import type { CafeMediaItem } from '../types';
 
 interface DrinksManagerProps {
   drinks: CoffeeDrinkRecord[];
@@ -26,6 +27,7 @@ interface DrinkFormState {
   price: string;
   description: string;
   imageUrl: string;
+  mediaItems: CafeMediaItem[];
   caffeineLevel: 'high' | 'medium' | 'decaf';
   temp: 'hot' | 'iced' | 'both';
   isSignature: boolean;
@@ -47,6 +49,7 @@ const emptyForm = (): DrinkFormState => ({
   price: '45',
   description: '',
   imageUrl: '',
+  mediaItems: [],
   caffeineLevel: 'medium',
   temp: 'hot',
   isSignature: false,
@@ -102,6 +105,7 @@ export const DrinksManager: React.FC<DrinksManagerProps> = ({ drinks, onRefresh 
       price: String(drink.price),
       description: drink.description,
       imageUrl: drink.imageUrl,
+      mediaItems: drink.mediaItems?.length ? drink.mediaItems : drink.imageUrl ? [{ url: drink.imageUrl, type: 'image' }] : [],
       caffeineLevel: drink.caffeineLevel,
       temp: drink.temp,
       isSignature: drink.isSignature,
@@ -163,6 +167,7 @@ export const DrinksManager: React.FC<DrinksManagerProps> = ({ drinks, onRefresh 
         price: Math.max(0, Number(form.price) || 0),
         description: form.description,
         imageUrl: form.imageUrl,
+        mediaItems: form.mediaItems,
         caffeineLevel: form.caffeineLevel,
         temp: form.temp,
         isSignature: isSig,
@@ -189,6 +194,7 @@ export const DrinksManager: React.FC<DrinksManagerProps> = ({ drinks, onRefresh 
       price: drink.price,
       description: drink.description,
       imageUrl: drink.imageUrl,
+      mediaItems: drink.mediaItems || [],
       caffeineLevel: drink.caffeineLevel,
       temp: drink.temp,
       isSignature: drink.isSignature,
@@ -626,9 +632,9 @@ export const DrinksManager: React.FC<DrinksManagerProps> = ({ drinks, onRefresh 
                 />
               </div>
 
-              <StorageImagePicker
-                value={form.imageUrl}
-                onChange={(url) => setForm({ ...form, imageUrl: url })}
+              <MediaGalleryPicker
+                value={form.mediaItems}
+                onChange={(mediaItems) => setForm({ ...form, mediaItems, imageUrl: mediaItems.find((media) => media.type === 'image')?.url || '' })}
               />
 
               <button

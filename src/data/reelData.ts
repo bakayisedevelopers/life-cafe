@@ -1,3 +1,4 @@
+import type { CafeMediaItem } from '../types';
 import lifeBreakfastImg from '../assets/images/reel_life_breakfast_1796505828843.jpg';
 import chickenQuesadillaImg from '../assets/images/reel_chicken_quesadilla_1796505829960.jpg';
 import gourmetBurgerImg from '../assets/images/reel_gourmet_burger_1796505830176.jpg';
@@ -38,6 +39,7 @@ export interface ReelFeedItem {
   mediaType: 'video' | 'image';
   videoUrl?: string;
   image: string;
+  mediaItems?: CafeMediaItem[];
   choices?: ReelChoiceOption[];
   initialLikes: number;
   initialComments: ReelCommentSeed[];

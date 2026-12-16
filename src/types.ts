@@ -7,6 +7,11 @@ export type CategoryType =
   | 'french_toast_omelette'
   | 'snacks_sides';
 
+export interface CafeMediaItem {
+  url: string;
+  type: 'image' | 'video';
+}
+
 export interface MenuItem {
   id: string;
   name: string;
@@ -18,6 +23,7 @@ export interface MenuItem {
   isVegetarian?: boolean;
   isSpicy?: boolean;
   image?: string;
+  mediaItems?: CafeMediaItem[];
   tags?: string[];
   options?: string[];
 }
@@ -31,6 +37,7 @@ export interface CoffeeDrink {
   caffeineLevel: 'high' | 'medium' | 'decaf';
   temp: 'hot' | 'iced' | 'both';
   image?: string;
+  mediaItems?: CafeMediaItem[];
   flavorNotes: string[];
 }
 

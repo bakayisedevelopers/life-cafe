@@ -42,6 +42,17 @@ import {
   submitReelComment,
 } from '../firebase';
 import type { CoffeeDrink, MenuItem } from '../types';
+import type { CafeMediaItem } from '../types';
+
+function resolveReelMedia(authored: CafeMediaItem[] | undefined, image: string | undefined, fallbackVideo: string | undefined, fallbackImage: string): CafeMediaItem[] {
+  const curated = Array.isArray(authored) ? authored.filter((media) => media?.url && (media.type === 'image' || media.type === 'video')).slice(0, 12) : [];
+  if (curated.length) return curated;
+  const legacy: CafeMediaItem[] = [];
+  if (fallbackVideo) legacy.push({ url: fallbackVideo, type: 'video' });
+  const imageUrl = image || fallbackImage;
+  if (imageUrl && !legacy.some((media) => media.url === imageUrl)) legacy.push({ url: imageUrl, type: 'image' });
+  return legacy;
+}
 
 interface ReelHomeProps {
   mode?: 'home' | 'venue' | 'catering';
@@ -164,6 +175,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
         .filter((s) => s.serviceType === 'venue' || s.serviceType === 'events')
         .map((s): ReelFeedItem => {
           const videoUrl = findStorageVideo(s.title);
+          const mediaItems = resolveReelMedia(s.mediaItems, s.imageUrl, videoUrl, findStorageImage(s.title));
           return {
             id: s.id,
             kind: 'venue',
@@ -175,9 +187,10 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
             description: s.description,
             price: s.price,
             priceUnit: s.priceUnit || 'custom hire',
-            mediaType: videoUrl ? 'video' : 'image',
-            videoUrl,
-            image: s.imageUrl || findStorageImage(s.title),
+            mediaType: mediaItems[0]?.type || (videoUrl ? 'video' : 'image'),
+            videoUrl: mediaItems.find((media) => media.type === 'video')?.url || videoUrl,
+            image: mediaItems.find((media) => media.type === 'image')?.url || s.imageUrl || findStorageImage(s.title),
+            mediaItems,
             choices:
               s.highlights.length > 0
                 ? s.highlights.slice(0, 4).map((h) => ({ label: h, priceDelta: 0 }))
@@ -194,6 +207,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
         .filter((s) => s.serviceType === 'catering' || s.serviceType === 'coffee_bar')
         .map((s): ReelFeedItem => {
           const videoUrl = findStorageVideo(s.title);
+          const mediaItems = resolveReelMedia(s.mediaItems, s.imageUrl, videoUrl, findStorageImage(s.title));
           return {
             id: s.id,
             kind: 'catering',
@@ -205,9 +219,10 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
             description: s.description,
             price: s.price,
             priceUnit: s.priceUnit || 'per person',
-            mediaType: videoUrl ? 'video' : 'image',
-            videoUrl,
-            image: s.imageUrl || findStorageImage(s.title),
+            mediaType: mediaItems[0]?.type || (videoUrl ? 'video' : 'image'),
+            videoUrl: mediaItems.find((media) => media.type === 'video')?.url || videoUrl,
+            image: mediaItems.find((media) => media.type === 'image')?.url || s.imageUrl || findStorageImage(s.title),
+            mediaItems,
             choices:
               s.highlights.length > 0
                 ? s.highlights.slice(0, 4).map((h) => ({ label: h, priceDelta: 0 }))
@@ -221,8 +236,9 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
 
     const scoredDishes = liveMenuItems.map((item) => {
       const videoUrl = findStorageVideo(item.name);
+      const mediaItems = resolveReelMedia(item.mediaItems, item.image, videoUrl, findStorageImage(item.name));
       const priority =
-        (videoUrl ? 100 : 0) +
+        (mediaItems.some((media) => media.type === 'video') ? 100 : 0) +
         (item.isSignature ? 20 : 0) +
         (item.isPopular ? 10 : 0);
       const reel: ReelFeedItem = {
@@ -232,9 +248,10 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
         title: item.name,
         description: item.description,
         price: item.price,
-        mediaType: videoUrl ? 'video' : 'image',
-        videoUrl,
-        image: item.image || findStorageImage(item.name),
+        mediaType: mediaItems[0]?.type || (videoUrl ? 'video' : 'image'),
+        videoUrl: mediaItems.find((media) => media.type === 'video')?.url || videoUrl,
+        image: mediaItems.find((media) => media.type === 'image')?.url || item.image || findStorageImage(item.name),
+        mediaItems,
         choices:
           item.options && item.options.length > 0
             ? item.options.slice(0, 3).map((opt) => ({ label: opt, priceDelta: 0 }))
@@ -249,8 +266,9 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
 
     const scoredDrinks = liveDrinks.map((drink) => {
       const videoUrl = findStorageVideo(drink.name);
+      const mediaItems = resolveReelMedia(drink.mediaItems, drink.image, videoUrl, findStorageImage(drink.name));
       const priority =
-        (videoUrl ? 100 : 0) + (drink.isSignature ? 25 : 5);
+        (mediaItems.some((media) => media.type === 'video') ? 100 : 0) + (drink.isSignature ? 25 : 5);
       const reel: ReelFeedItem = {
         id: drink.id,
         kind: 'drink',
@@ -258,9 +276,10 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
         title: drink.name,
         description: drink.description,
         price: drink.price,
-        mediaType: videoUrl ? 'video' : 'image',
-        videoUrl,
-        image: drink.image || findStorageImage(drink.name),
+        mediaType: mediaItems[0]?.type || (videoUrl ? 'video' : 'image'),
+        videoUrl: mediaItems.find((media) => media.type === 'video')?.url || videoUrl,
+        image: mediaItems.find((media) => media.type === 'image')?.url || drink.image || findStorageImage(drink.name),
+        mediaItems,
         choices:
           drink.flavorNotes.length > 0
             ? drink.flavorNotes.slice(0, 3).map((note) => ({ label: note, priceDelta: 0 }))
@@ -281,6 +300,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
     const serviceHighlights: { reel: ReelFeedItem; priority: number }[] = [];
     if (featuredVenue) {
       const videoUrl = findStorageVideo(featuredVenue.title);
+      const mediaItems = resolveReelMedia(featuredVenue.mediaItems, featuredVenue.imageUrl, videoUrl, findStorageImage(featuredVenue.title));
       serviceHighlights.push({
         priority: 2,
         reel: {
@@ -291,9 +311,10 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
           description: featuredVenue.description,
           price: featuredVenue.price,
           priceUnit: featuredVenue.priceUnit || 'custom hire',
-          mediaType: videoUrl ? 'video' : 'image',
-          videoUrl,
-          image: featuredVenue.imageUrl || findStorageImage(featuredVenue.title),
+          mediaType: mediaItems[0]?.type || (videoUrl ? 'video' : 'image'),
+          videoUrl: mediaItems.find((media) => media.type === 'video')?.url || videoUrl,
+          image: mediaItems.find((media) => media.type === 'image')?.url || featuredVenue.imageUrl || findStorageImage(featuredVenue.title),
+          mediaItems,
           choices:
             featuredVenue.highlights.length > 0
               ? featuredVenue.highlights.slice(0, 3).map((h) => ({ label: h, priceDelta: 0 }))
@@ -307,6 +328,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
     }
     if (featuredCatering) {
       const videoUrl = findStorageVideo(featuredCatering.title);
+      const mediaItems = resolveReelMedia(featuredCatering.mediaItems, featuredCatering.imageUrl, videoUrl, findStorageImage(featuredCatering.title));
       serviceHighlights.push({
         priority: 1,
         reel: {
@@ -317,9 +339,10 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
           description: featuredCatering.description,
           price: featuredCatering.price,
           priceUnit: featuredCatering.priceUnit || 'per person',
-          mediaType: videoUrl ? 'video' : 'image',
-          videoUrl,
-          image: featuredCatering.imageUrl || findStorageImage(featuredCatering.title),
+          mediaType: mediaItems[0]?.type || (videoUrl ? 'video' : 'image'),
+          videoUrl: mediaItems.find((media) => media.type === 'video')?.url || videoUrl,
+          image: mediaItems.find((media) => media.type === 'image')?.url || featuredCatering.imageUrl || findStorageImage(featuredCatering.title),
+          mediaItems,
           choices:
             featuredCatering.highlights.length > 0
               ? featuredCatering.highlights.slice(0, 3).map((h) => ({ label: h, priceDelta: 0 }))
@@ -359,6 +382,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   const [isMuted, setIsMuted] = useState(true);
   const [videoErrorMap, setVideoErrorMap] = useState<Record<string, boolean>>({});
   const [imgErrorMap, setImgErrorMap] = useState<Record<string, boolean>>({});
+  const [mediaIndexes, setMediaIndexes] = useState<Record<string, number>>({});
 
   const [shareToast, setShareToast] = useState<string | null>(null);
   const [orderedToast, setOrderedToast] = useState<{ title: string; price: number } | null>(null);
@@ -391,6 +415,9 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   const [bookingError, setBookingError] = useState<string | null>(null);
 
   const activeItem = feedItems[activeIndex] || feedItems[0];
+  const activeMediaItems = activeItem?.mediaItems?.length ? activeItem.mediaItems : activeItem ? resolveReelMedia(undefined, activeItem.image, activeItem.videoUrl, '') : [];
+  const activeMediaIndex = activeItem ? Math.min(mediaIndexes[activeItem.id] || 0, Math.max(0, activeMediaItems.length - 1)) : 0;
+  const activeMedia = activeMediaItems[activeMediaIndex];
 
   const primaryNavItems = [
     { id: 'home', label: 'Home' },
@@ -446,6 +473,8 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
     let startScrollTop = 0;
     let isVerticalSwipe = false;
     let isHorizontalChoiceScroll = false;
+    let isHorizontalMediaSwipe = false;
+    let startMediaItemId = '';
 
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) return;
@@ -465,6 +494,8 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
       startScrollTop = container.scrollTop;
       isVerticalSwipe = false;
       isHorizontalChoiceScroll = false;
+      isHorizontalMediaSwipe = false;
+      startMediaItemId = (e.target as HTMLElement | null)?.closest('[data-media-gallery]')?.getAttribute('data-media-gallery') || '';
     };
 
     const onTouchMove = (e: TouchEvent) => {
@@ -491,10 +522,20 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
         }
       }
 
+      if (isHorizontalMediaSwipe) {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+
       if (isHorizontalChoiceScroll) return;
 
       if (!isVerticalSwipe) {
         if (totalDx > 8 && totalDx > totalDy) {
+          if (target?.closest('[data-media-gallery]')) {
+            isHorizontalMediaSwipe = true;
+            if (e.cancelable) e.preventDefault();
+            return;
+          }
           const inChoices = Boolean(target?.closest('[data-horizontal-choices="true"]'));
           if (inChoices) {
             isHorizontalChoiceScroll = true;
@@ -515,7 +556,22 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
       container.scrollTop += dy;
     };
 
-    const finishSwipe = (endY: number) => {
+    const finishSwipe = (endX: number, endY: number) => {
+      if (isHorizontalMediaSwipe && startMediaItemId) {
+        const mediaCount = feedItems.find((item) => item.id === startMediaItemId)?.mediaItems?.length || 0;
+        const swipeDelta = startX - endX;
+        if (mediaCount > 1 && Math.abs(swipeDelta) > 28) {
+          suppressClickUntilRef.current = Date.now() + 350;
+          setMediaIndexes((current) => {
+            const currentIndex = current[startMediaItemId] || 0;
+            const direction = swipeDelta > 0 ? 1 : -1;
+            return { ...current, [startMediaItemId]: (currentIndex + direction + mediaCount) % mediaCount };
+          });
+        }
+        isHorizontalMediaSwipe = false;
+        startMediaItemId = '';
+        return;
+      }
       const container = scrollRef.current;
       if (!container || !isVerticalSwipe) return;
 
@@ -552,11 +608,12 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
 
     const onTouchEnd = (e: TouchEvent) => {
       const endY = e.changedTouches[0]?.clientY ?? lastY;
-      finishSwipe(endY);
+      const endX = e.changedTouches[0]?.clientX ?? startX;
+      finishSwipe(endX, endY);
     };
 
     const onTouchCancel = () => {
-      finishSwipe(lastY);
+      finishSwipe(startX, lastY);
     };
 
     const onClickCapture = (e: MouseEvent) => {
@@ -605,6 +662,62 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
         window.clearTimeout(snapRestoreTimeoutRef.current);
         snapRestoreTimeoutRef.current = null;
       }
+    };
+  }, [feedItems]);
+
+  useEffect(() => {
+    const track = scrollRef.current;
+    if (!track) return;
+    let startX = 0;
+    let startY = 0;
+    let galleryItemId = '';
+    let horizontal = false;
+    const onStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1) return;
+      const target = event.target as HTMLElement | null;
+      galleryItemId = target?.closest('[data-media-gallery]')?.getAttribute('data-media-gallery') || '';
+      if (!galleryItemId) return;
+      startX = event.touches[0].clientX;
+      startY = event.touches[0].clientY;
+      horizontal = false;
+    };
+    const onMove = (event: TouchEvent) => {
+      if (!galleryItemId || event.touches.length !== 1) return;
+      const dx = event.touches[0].clientX - startX;
+      const dy = event.touches[0].clientY - startY;
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) horizontal = true;
+      if (horizontal && event.cancelable) event.preventDefault();
+    };
+    const onEnd = (event: TouchEvent) => {
+      if (!galleryItemId || !horizontal) { galleryItemId = ''; horizontal = false; return; }
+      const mediaCount = feedItems.find((item) => item.id === galleryItemId)?.mediaItems?.length || 0;
+      const dx = startX - (event.changedTouches[0]?.clientX ?? startX);
+      if (mediaCount > 1 && Math.abs(dx) > 28) {
+        suppressClickUntilRef.current = Date.now() + 350;
+        const itemId = galleryItemId;
+        const direction = dx > 0 ? 1 : -1;
+        setMediaIndexes((current) => ({ ...current, [itemId]: ((current[itemId] || 0) + direction + mediaCount) % mediaCount }));
+      }
+      galleryItemId = '';
+      horizontal = false;
+    };
+    const onClickCapture = (event: MouseEvent) => {
+      if (Date.now() < suppressClickUntilRef.current) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    track.addEventListener('touchstart', onStart, { passive: true });
+    track.addEventListener('touchmove', onMove, { passive: false });
+    track.addEventListener('touchend', onEnd, { passive: true });
+    track.addEventListener('touchcancel', onEnd, { passive: true });
+    track.addEventListener('click', onClickCapture, true);
+    return () => {
+      track.removeEventListener('touchstart', onStart);
+      track.removeEventListener('touchmove', onMove);
+      track.removeEventListener('touchend', onEnd);
+      track.removeEventListener('touchcancel', onEnd);
+      track.removeEventListener('click', onClickCapture, true);
     };
   }, [feedItems]);
 
@@ -658,7 +771,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
         video.pause();
       }
     });
-  }, [activeIndex, pausedMap, feedItems]);
+  }, [activeIndex, pausedMap, feedItems, mediaIndexes]);
 
   useEffect(() => {
     if (!activeItem) {
@@ -1097,8 +1210,11 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
               >
                 {feedItems.map((item, idx) => {
                   const isActive = idx === activeIndex;
-                  const isVideo =
-                    item.mediaType === 'video' && item.videoUrl && !videoErrorMap[item.id];
+                  const mediaItems = item.mediaItems?.length ? item.mediaItems : resolveReelMedia(undefined, item.image, item.videoUrl, '');
+                  const mediaIndex = Math.min(mediaIndexes[item.id] || 0, Math.max(0, mediaItems.length - 1));
+                  const media = mediaItems[mediaIndex];
+                  const mediaErrorKey = `${item.id}:${mediaIndex}`;
+                  const isVideo = media?.type === 'video' && !videoErrorMap[mediaErrorKey];
 
                   return (
                     <article
@@ -1107,6 +1223,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                         slideRefs.current[item.id] = el;
                       }}
                       data-index={idx}
+                      data-media-gallery={item.id}
                       className="relative w-full h-full snap-start snap-always shrink-0 overflow-hidden bg-zinc-900"
                     >
                       {isVideo ? (
@@ -1118,30 +1235,30 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                             ref={(el) => {
                               videoRefs.current[item.id] = el;
                             }}
-                            src={item.videoUrl}
+                            src={media.url}
                             poster={item.image || undefined}
                             playsInline
                             loop
                             muted={isMuted}
                             autoPlay={isActive}
                             onError={() =>
-                              setVideoErrorMap((prev) => ({ ...prev, [item.id]: true }))
+                              setVideoErrorMap((prev) => ({ ...prev, [mediaErrorKey]: true }))
                             }
                             className="w-full h-full object-cover"
                           />
                         </div>
-                      ) : !item.image || imgErrorMap[item.id] ? (
+                      ) : !media?.url || media.type !== 'image' || imgErrorMap[mediaErrorKey] ? (
                         <div className="w-full h-full bg-gradient-to-br from-zinc-800 via-zinc-900 to-black flex flex-col items-center justify-center gap-3 p-8 text-center">
                           <Coffee className="w-12 h-12 text-zinc-400" />
                           <p className="font-serif text-xl text-zinc-200">{item.title}</p>
                         </div>
                       ) : (
                         <img
-                          src={item.image}
+                          src={media.url}
                           alt={item.title}
                           referrerPolicy="no-referrer"
                           onError={() =>
-                            setImgErrorMap((prev) => ({ ...prev, [item.id]: true }))
+                            setImgErrorMap((prev) => ({ ...prev, [mediaErrorKey]: true }))
                           }
                           className="w-full h-full object-cover"
                         />
@@ -1150,6 +1267,14 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                   );
                 })}
               </div>
+
+              {activeItem && activeMediaItems.length > 1 && (
+                <div data-media-gallery={activeItem.id} className="absolute top-[4.6rem] left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/20 bg-black/55 px-2 py-1.5 shadow-lg backdrop-blur-md" aria-label="Item media gallery">
+                  <button type="button" onClick={() => setMediaIndexes((current) => ({ ...current, [activeItem.id]: (activeMediaIndex - 1 + activeMediaItems.length) % activeMediaItems.length }))} aria-label="Previous picture or video" className="grid h-8 w-8 place-items-center rounded-full text-white hover:bg-white/20"><ChevronUp className="h-4 w-4 -rotate-90" /></button>
+                  <span className="min-w-[3.2rem] text-center font-mono text-xs font-bold text-white">{activeMediaIndex + 1} / {activeMediaItems.length}</span>
+                  <button type="button" onClick={() => setMediaIndexes((current) => ({ ...current, [activeItem.id]: (activeMediaIndex + 1) % activeMediaItems.length }))} aria-label="Next picture or video" className="grid h-8 w-8 place-items-center rounded-full text-white hover:bg-white/20"><ChevronUp className="h-4 w-4 rotate-90" /></button>
+                </div>
+              )}
 
               {/* Stationary Top & Bottom Contrast Scrims */}
               <div
@@ -1163,9 +1288,9 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
 
               {/* Stationary Video Playback / Mute Controls */}
               {activeItem &&
-                activeItem.mediaType === 'video' &&
-                activeItem.videoUrl &&
-                !videoErrorMap[activeItem.id] && (
+                activeMedia?.type === 'video' &&
+                activeMedia.url &&
+                !videoErrorMap[`${activeItem.id}:${activeMediaIndex}`] && (
                   <div className="absolute top-16 right-4 z-20 flex items-center gap-2">
                     <button
                       onClick={() => handleToggleVideoPlay(activeItem.id)}

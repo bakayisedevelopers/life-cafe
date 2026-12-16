@@ -50,6 +50,19 @@ service cloud.firestore {
         && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= maxItemLen));
     }
 
+    function isValidMediaItem(item) {
+      return item is map
+        && item.keys().hasOnly(['url', 'type'])
+        && item.url is string && item.url.size() >= 8 && item.url.size() <= 2000
+        && item.type in ['image', 'video'];
+    }
+
+    function hasValidMediaItems(data) {
+      return !('mediaItems' in data)
+        || (data.mediaItems is list && data.mediaItems.size() <= 12
+          && (data.mediaItems.size() == 0 || isValidMediaItem(data.mediaItems[0])));
+    }
+
     // --- Entity Validation Blueprints ---
     function isValidMenuOrder(data) {
       return data.keys().hasAll(['customerName', 'phone', 'notes', 'items', 'estimatedTotal', 'status', 'createdAt'])
@@ -119,12 +132,13 @@ service cloud.firestore {
 
     function isValidMenuItem(data) {
       return data.keys().hasAll(['name', 'category', 'price', 'description', 'imageUrl', 'isPopular', 'isSignature', 'isVegetarian', 'isSpicy', 'isAvailable', 'tags', 'options', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'category', 'price', 'description', 'imageUrl', 'isPopular', 'isSignature', 'isVegetarian', 'isSpicy', 'isAvailable', 'tags', 'options', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'category', 'price', 'description', 'imageUrl', 'mediaItems', 'isPopular', 'isSignature', 'isVegetarian', 'isSpicy', 'isAvailable', 'tags', 'options', 'createdBy', 'createdAt', 'updatedAt'])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
         && data.category in ['breakfast', 'lunch', 'tramezzini', 'burgers', 'french_toast_omelette', 'snacks_sides']
         && data.price is number && data.price >= 0 && data.price <= 100000
         && data.description is string && data.description.size() >= 1 && data.description.size() <= 1000
         && data.imageUrl is string && data.imageUrl.size() <= 1000
+        && hasValidMediaItems(data)
         && data.isPopular is bool
         && data.isSignature is bool
         && data.isVegetarian is bool
@@ -139,11 +153,12 @@ service cloud.firestore {
 
     function isValidCoffeeDrink(data) {
       return data.keys().hasAll(['name', 'price', 'description', 'imageUrl', 'caffeineLevel', 'temp', 'isSignature', 'isAvailable', 'flavorNotes', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'price', 'description', 'imageUrl', 'caffeineLevel', 'temp', 'isSignature', 'isAvailable', 'flavorNotes', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'price', 'description', 'imageUrl', 'mediaItems', 'caffeineLevel', 'temp', 'isSignature', 'isAvailable', 'flavorNotes', 'createdBy', 'createdAt', 'updatedAt'])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
         && data.price is number && data.price >= 0 && data.price <= 100000
         && data.description is string && data.description.size() >= 1 && data.description.size() <= 1000
         && data.imageUrl is string && data.imageUrl.size() <= 1000
+        && hasValidMediaItems(data)
         && data.caffeineLevel in ['high', 'medium', 'decaf']
         && data.temp in ['hot', 'iced', 'both']
         && data.isSignature is bool
@@ -156,7 +171,7 @@ service cloud.firestore {
 
     function isValidServiceCatalogue(data) {
       return data.keys().hasAll(['title', 'serviceType', 'price', 'priceUnit', 'serves', 'description', 'imageUrl', 'highlights', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'serviceType', 'price', 'priceUnit', 'serves', 'description', 'imageUrl', 'highlights', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'serviceType', 'price', 'priceUnit', 'serves', 'description', 'imageUrl', 'mediaItems', 'highlights', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 150
         && data.serviceType in ['catering', 'venue', 'coffee_bar', 'events']
         && data.price is number && data.price >= 0 && data.price <= 1000000
@@ -164,6 +179,7 @@ service cloud.firestore {
         && data.serves is string && data.serves.size() <= 80
         && data.description is string && data.description.size() >= 1 && data.description.size() <= 1500
         && data.imageUrl is string && data.imageUrl.size() <= 1000
+        && hasValidMediaItems(data)
         && isValidStringList(data.highlights, 15, 100)
         && data.isActive is bool
         && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
@@ -301,7 +317,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'category', 'price', 'description', 'imageUrl',
+          'name', 'category', 'price', 'description', 'imageUrl', 'mediaItems',
           'isPopular', 'isSignature', 'isVegetarian', 'isSpicy',
           'isAvailable', 'tags', 'options', 'updatedAt'
         ]);
@@ -326,7 +342,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'price', 'description', 'imageUrl',
+          'name', 'price', 'description', 'imageUrl', 'mediaItems',
           'caffeineLevel', 'temp', 'isSignature', 'isAvailable',
           'flavorNotes', 'updatedAt'
         ]);
@@ -352,7 +368,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'serviceType', 'price', 'priceUnit', 'serves',
-          'description', 'imageUrl', 'highlights', 'isActive', 'updatedAt'
+          'description', 'imageUrl', 'mediaItems', 'highlights', 'isActive', 'updatedAt'
         ]);
       allow delete: if isVerifiedAdmin();
     }

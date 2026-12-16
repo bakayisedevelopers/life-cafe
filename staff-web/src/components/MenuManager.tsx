@@ -16,7 +16,8 @@ import {
 } from 'lucide-react';
 import { createMenuItem, deleteMenuItem, updateMenuItem } from '../firebase';
 import type { MenuCategory, MenuItemRecord } from '../types';
-import { StorageImagePicker } from './StorageImagePicker';
+import { MediaGalleryPicker } from './MediaGalleryPicker';
+import type { CafeMediaItem } from '../types';
 
 interface MenuManagerProps {
   items: MenuItemRecord[];
@@ -40,6 +41,7 @@ interface FormState {
   price: string;
   description: string;
   imageUrl: string;
+  mediaItems: CafeMediaItem[];
   tagsText: string;
   optionsText: string;
   isPopular: boolean;
@@ -55,6 +57,7 @@ const emptyForm = (): FormState => ({
   price: '75',
   description: '',
   imageUrl: '',
+  mediaItems: [],
   tagsText: '',
   optionsText: '',
   isPopular: false,
@@ -112,6 +115,7 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
       price: String(item.price),
       description: item.description,
       imageUrl: item.imageUrl,
+      mediaItems: item.mediaItems?.length ? item.mediaItems : item.imageUrl ? [{ url: item.imageUrl, type: 'image' }] : [],
       tagsText: item.tags.join(', '),
       optionsText: item.options.join(', '),
       isPopular: item.isPopular,
@@ -135,6 +139,7 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
         price: Math.max(0, Number(form.price) || 0),
         description: form.description,
         imageUrl: form.imageUrl,
+        mediaItems: form.mediaItems,
         isPopular: form.isPopular,
         isSignature: form.isSignature,
         isVegetarian: form.isVegetarian,
@@ -170,6 +175,7 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
       price: item.price,
       description: item.description,
       imageUrl: item.imageUrl,
+      mediaItems: item.mediaItems || [],
       isPopular: item.isPopular,
       isSignature: item.isSignature,
       isVegetarian: item.isVegetarian,
@@ -542,9 +548,9 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
                 />
               </div>
 
-              <StorageImagePicker
-                value={form.imageUrl}
-                onChange={(url) => setForm({ ...form, imageUrl: url })}
+              <MediaGalleryPicker
+                value={form.mediaItems}
+                onChange={(mediaItems) => setForm({ ...form, mediaItems, imageUrl: mediaItems.find((media) => media.type === 'image')?.url || '' })}
               />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

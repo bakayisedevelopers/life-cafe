@@ -22,7 +22,7 @@ import {
   ref,
   type FirebaseStorage,
 } from 'firebase/storage';
-import { CategoryType, CoffeeDrink, OrderBasketItem, MenuItem } from './types';
+import { CategoryType, CafeMediaItem, CoffeeDrink, OrderBasketItem, MenuItem } from './types';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -492,6 +492,7 @@ export interface LiveServiceCatalogue {
   serves: string;
   description: string;
   imageUrl: string;
+  mediaItems: CafeMediaItem[];
   highlights: string[];
 }
 
@@ -500,6 +501,16 @@ function getMillis(val: unknown): number {
     return (val as { toMillis: () => number }).toMillis();
   }
   return 0;
+}
+
+function normalizeCafeMediaItems(value: unknown): CafeMediaItem[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 12).flatMap((entry): CafeMediaItem[] => {
+    if (!entry || typeof entry !== 'object') return [];
+    const candidate = entry as { url?: unknown; type?: unknown };
+    if (typeof candidate.url !== 'string' || !candidate.url.trim()) return [];
+    return [{ url: candidate.url.trim(), type: candidate.type === 'video' ? 'video' : 'image' }];
+  });
 }
 
 function isStorageUrl(url?: string): boolean {
@@ -595,6 +606,7 @@ export async function fetchLiveMenuItems(): Promise<MenuItem[]> {
           price: Number(data.price) || 0,
           description: String(data.description || ''),
           image: data.imageUrl ? String(data.imageUrl) : undefined,
+          mediaItems: normalizeCafeMediaItems(data.mediaItems),
           isPopular: Boolean(data.isPopular),
           isSignature: Boolean(data.isSignature),
           isVegetarian: Boolean(data.isVegetarian),
@@ -635,6 +647,7 @@ export async function fetchLiveCoffeeDrinks(): Promise<CoffeeDrink[]> {
           price: Number(data.price) || 0,
           description: String(data.description || ''),
           image: data.imageUrl ? String(data.imageUrl) : undefined,
+          mediaItems: normalizeCafeMediaItems(data.mediaItems),
           caffeineLevel: (data.caffeineLevel as CoffeeDrink['caffeineLevel']) || 'medium',
           temp: (data.temp as CoffeeDrink['temp']) || 'hot',
           isSignature: Boolean(data.isSignature),
@@ -674,6 +687,7 @@ export async function fetchLiveServiceCatalogues(): Promise<LiveServiceCatalogue
           serves: String(data.serves || ''),
           description: String(data.description || ''),
           imageUrl: String(data.imageUrl || ''),
+          mediaItems: normalizeCafeMediaItems(data.mediaItems),
           highlights: Array.isArray(data.highlights) ? data.highlights.map(String) : [],
         };
       });

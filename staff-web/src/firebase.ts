@@ -31,6 +31,7 @@ import {
   getStorage,
   listAll,
   ref,
+  uploadBytes,
 } from 'firebase/storage';
 import type {
   StaffAccessRequestRecord,
@@ -46,6 +47,7 @@ import type {
   ServiceType,
   StaffMemberRecord,
   StaffRole,
+  CafeMediaItem,
 } from './types';
 
 export const BOOTSTRAPPED_OWNER_EMAIL = 'bakayise.developers@gmail.com';
@@ -193,6 +195,24 @@ function sanitizeStringArray(values: string[], maxItems: number, maxLen: number)
     .slice(0, maxItems);
 }
 
+function sanitizeCafeMediaItems(values: CafeMediaItem[] | undefined): CafeMediaItem[] {
+  return (Array.isArray(values) ? values : []).slice(0, 12).flatMap((item) => {
+    const url = typeof item?.url === 'string' ? item.url.trim().slice(0, 2000) : '';
+    if (!url || !/^https?:\/\//i.test(url)) return [];
+    return [{ url, type: item.type === 'video' ? 'video' : 'image' }];
+  });
+}
+
+function parseCafeMediaItems(value: unknown): CafeMediaItem[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 12).flatMap((item: unknown): CafeMediaItem[] => {
+    if (!item || typeof item !== 'object') return [];
+    const candidate = item as { url?: unknown; type?: unknown };
+    if (typeof candidate.url !== 'string' || !candidate.url.trim()) return [];
+    return [{ url: candidate.url, type: candidate.type === 'video' ? 'video' : 'image' }];
+  });
+}
+
 // --- Email & Password Authentication ---
 
 export async function signInStaff(email: string, password: string): Promise<User> {
@@ -322,6 +342,7 @@ export async function listMenuItems(): Promise<MenuItemRecord[]> {
         price: Number(data.price) || 0,
         description: String(data.description || ''),
         imageUrl: String(data.imageUrl || ''),
+        mediaItems: parseCafeMediaItems(data.mediaItems),
         isPopular: Boolean(data.isPopular),
         isSignature: Boolean(data.isSignature),
         isVegetarian: Boolean(data.isVegetarian),
@@ -345,6 +366,7 @@ export async function createMenuItem(input: {
   price: number;
   description: string;
   imageUrl: string;
+  mediaItems: CafeMediaItem[];
   isPopular: boolean;
   isSignature: boolean;
   isVegetarian: boolean;
@@ -368,7 +390,8 @@ export async function createMenuItem(input: {
       category: input.category,
       price: Math.max(0, Math.min(100000, Number(input.price) || 0)),
       description,
-      imageUrl: input.imageUrl.trim().slice(0, 1000),
+      imageUrl: sanitizeCafeMediaItems(input.mediaItems).find((media) => media.type === 'image')?.url.slice(0, 1000) || input.imageUrl.trim().slice(0, 1000),
+      mediaItems: sanitizeCafeMediaItems(input.mediaItems),
       isPopular: Boolean(input.isPopular),
       isSignature: Boolean(input.isSignature),
       isVegetarian: Boolean(input.isVegetarian),
@@ -402,7 +425,8 @@ export async function updateMenuItem(
       category: input.category,
       price: Math.max(0, Math.min(100000, Number(input.price) || 0)),
       description,
-      imageUrl: input.imageUrl.trim().slice(0, 1000),
+      imageUrl: sanitizeCafeMediaItems(input.mediaItems).find((media) => media.type === 'image')?.url.slice(0, 1000) || input.imageUrl.trim().slice(0, 1000),
+      mediaItems: sanitizeCafeMediaItems(input.mediaItems),
       isPopular: Boolean(input.isPopular),
       isSignature: Boolean(input.isSignature),
       isVegetarian: Boolean(input.isVegetarian),
@@ -441,6 +465,7 @@ export async function listCoffeeDrinks(): Promise<CoffeeDrinkRecord[]> {
         price: Number(data.price) || 0,
         description: String(data.description || ''),
         imageUrl: String(data.imageUrl || ''),
+        mediaItems: parseCafeMediaItems(data.mediaItems),
         caffeineLevel: (data.caffeineLevel as CoffeeDrinkRecord['caffeineLevel']) || 'medium',
         temp: (data.temp as CoffeeDrinkRecord['temp']) || 'hot',
         isSignature: Boolean(data.isSignature),
@@ -461,6 +486,7 @@ export async function createCoffeeDrink(input: {
   price: number;
   description: string;
   imageUrl: string;
+  mediaItems: CafeMediaItem[];
   caffeineLevel: 'high' | 'medium' | 'decaf';
   temp: 'hot' | 'iced' | 'both';
   isSignature: boolean;
@@ -481,7 +507,8 @@ export async function createCoffeeDrink(input: {
       name,
       price: Math.max(0, Math.min(100000, Number(input.price) || 0)),
       description,
-      imageUrl: input.imageUrl.trim().slice(0, 1000),
+      imageUrl: sanitizeCafeMediaItems(input.mediaItems).find((media) => media.type === 'image')?.url.slice(0, 1000) || input.imageUrl.trim().slice(0, 1000),
+      mediaItems: sanitizeCafeMediaItems(input.mediaItems),
       caffeineLevel: input.caffeineLevel,
       temp: input.temp,
       isSignature: Boolean(input.isSignature),
@@ -512,7 +539,8 @@ export async function updateCoffeeDrink(
       name,
       price: Math.max(0, Math.min(100000, Number(input.price) || 0)),
       description,
-      imageUrl: input.imageUrl.trim().slice(0, 1000),
+      imageUrl: sanitizeCafeMediaItems(input.mediaItems).find((media) => media.type === 'image')?.url.slice(0, 1000) || input.imageUrl.trim().slice(0, 1000),
+      mediaItems: sanitizeCafeMediaItems(input.mediaItems),
       caffeineLevel: input.caffeineLevel,
       temp: input.temp,
       isSignature: Boolean(input.isSignature),
@@ -552,6 +580,7 @@ export async function listServiceCatalogues(): Promise<ServiceCatalogueRecord[]>
         serves: String(data.serves || ''),
         description: String(data.description || ''),
         imageUrl: String(data.imageUrl || ''),
+        mediaItems: parseCafeMediaItems(data.mediaItems),
         highlights: Array.isArray(data.highlights) ? data.highlights.map(String) : [],
         isActive: data.isActive !== false,
         createdBy: String(data.createdBy || ''),
@@ -572,6 +601,7 @@ export async function createServiceCatalogue(input: {
   serves: string;
   description: string;
   imageUrl: string;
+  mediaItems: CafeMediaItem[];
   highlights: string[];
   isActive: boolean;
 }): Promise<string> {
@@ -592,7 +622,8 @@ export async function createServiceCatalogue(input: {
       priceUnit: input.priceUnit.trim().slice(0, 60),
       serves: input.serves.trim().slice(0, 80),
       description,
-      imageUrl: input.imageUrl.trim().slice(0, 1000),
+      imageUrl: sanitizeCafeMediaItems(input.mediaItems).find((media) => media.type === 'image')?.url.slice(0, 1000) || input.imageUrl.trim().slice(0, 1000),
+      mediaItems: sanitizeCafeMediaItems(input.mediaItems),
       highlights: sanitizeStringArray(input.highlights, 15, 100),
       isActive: Boolean(input.isActive),
       createdBy: uid,
@@ -623,7 +654,8 @@ export async function updateServiceCatalogue(
       priceUnit: input.priceUnit.trim().slice(0, 60),
       serves: input.serves.trim().slice(0, 80),
       description,
-      imageUrl: input.imageUrl.trim().slice(0, 1000),
+      imageUrl: sanitizeCafeMediaItems(input.mediaItems).find((media) => media.type === 'image')?.url.slice(0, 1000) || input.imageUrl.trim().slice(0, 1000),
+      mediaItems: sanitizeCafeMediaItems(input.mediaItems),
       highlights: sanitizeStringArray(input.highlights, 15, 100),
       isActive: Boolean(input.isActive),
       updatedAt: serverTimestamp(),
@@ -647,6 +679,10 @@ export async function deleteServiceCatalogue(id: string): Promise<void> {
 export interface StorageImageOption {
   name: string;
   url: string;
+}
+
+export interface StorageMediaOption extends StorageImageOption {
+  type: 'image' | 'video';
 }
 
 let cachedStorageImagesPromise: Promise<StorageImageOption[]> | null = null;
@@ -675,6 +711,44 @@ export async function listStorageImages(forceRefresh = false): Promise<StorageIm
     })();
   }
   return cachedStorageImagesPromise;
+}
+
+let cachedStorageMediaPromise: Promise<StorageMediaOption[]> | null = null;
+
+export async function listStorageMediaOptions(forceRefresh = false): Promise<StorageMediaOption[]> {
+  if (forceRefresh) cachedStorageMediaPromise = null;
+  if (!cachedStorageMediaPromise) {
+    cachedStorageMediaPromise = Promise.all(
+      (['images', 'videos'] as const).map(async (folder) => {
+        const result = await listAll(ref(storage, `cafe-media/${folder}`));
+        const settled = await Promise.allSettled(result.items.map(async (itemRef) => ({
+          name: itemRef.name,
+          url: await getDownloadURL(itemRef),
+          type: folder === 'videos' ? 'video' as const : 'image' as const,
+        })));
+        return settled.flatMap((entry) => entry.status === 'fulfilled' ? [entry.value] : []);
+      })
+    ).then(([images, videos]) => [...images, ...videos]);
+  }
+  return cachedStorageMediaPromise;
+}
+
+export async function uploadCafeMediaFiles(files: File[]): Promise<StorageMediaOption[]> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('You must be signed in to upload media.');
+  const uploads = files.slice(0, 12).map(async (file) => {
+    const type: CafeMediaItem['type'] = file.type.startsWith('video/') ? 'video' : 'image';
+    if (!file.type.startsWith('video/') && !file.type.startsWith('image/')) throw new Error(`${file.name} is not an image or video.`);
+    if (file.size > 100 * 1024 * 1024) throw new Error(`${file.name} exceeds the 100 MB upload limit.`);
+    const folder = type === 'video' ? 'videos' : 'images';
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '-').slice(-100) || 'media-file';
+    const fileRef = ref(storage, `cafe-media/${folder}/${Date.now()}-${crypto.randomUUID()}-${safeName}`);
+    const uploaded = await uploadBytes(fileRef, file, { contentType: file.type });
+    return { name: file.name, url: await getDownloadURL(uploaded.ref), type };
+  });
+  const result = await Promise.all(uploads);
+  cachedStorageMediaPromise = null;
+  return result;
 }
 
 function findStorageImageBySlug(images: StorageImageOption[], slug: string): string {
