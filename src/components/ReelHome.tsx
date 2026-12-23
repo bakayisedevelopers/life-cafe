@@ -1001,11 +1001,11 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
       });
       setAskMessages((messages) => [...messages, { role: 'model', text: answer }]);
     } catch (err) {
-      setAskError(
-        err instanceof Error && !err.message.startsWith('{')
-          ? err.message
-          : 'The assistant could not answer right now. Please try again.'
-      );
+      const detail = err instanceof Error ? err.message : String(err);
+      console.warn('Life Café assistant request failed:', detail);
+      setAskError(/genai config not found|permission denied on the service|\b403\b/i.test(detail)
+        ? 'The assistant is not ready yet. Please try again shortly.'
+        : 'The assistant could not answer right now. Please try again.');
     } finally {
       setAskSubmitting(false);
     }
