@@ -14,3 +14,18 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+@media (min-width: 1024px) {
+  .staff-app,
+  .staff-app * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .staff-app::-webkit-scrollbar,
+  .staff-app *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+}

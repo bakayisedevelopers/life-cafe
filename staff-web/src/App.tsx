@@ -233,7 +233,7 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen lg:h-dvh lg:overflow-hidden bg-zinc-50 text-zinc-900 flex flex-col lg:flex-row font-sans">
+    <div className="staff-app min-h-screen lg:h-dvh lg:overflow-hidden bg-zinc-50 text-zinc-900 flex flex-col lg:flex-row font-sans">
       <aside className="hidden lg:flex lg:w-64 xl:w-72 shrink-0 flex-col border-r border-zinc-200 bg-white">
         <div className="h-20 shrink-0 border-b border-zinc-200 px-5 flex items-center gap-3">
           <div className="h-11 w-11 rounded-2xl bg-black text-white flex items-center justify-center font-serif text-lg font-bold">L</div>
