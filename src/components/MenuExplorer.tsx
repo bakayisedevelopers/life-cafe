@@ -31,6 +31,8 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
   const [addedItemIds, setAddedItemIds] = useState<Record<string, boolean>>({});
   const [modalOption, setModalOption] = useState<string>('');
+  const [modalSize, setModalSize] = useState<string>('');
+  const [modalGroupSelections, setModalGroupSelections] = useState<Record<string, string[]>>({});
   const [liveItems, setLiveItems] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -86,7 +88,12 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
   }, [allMenuItems, selectedCategory, searchQuery, filterSpicyOnly, filterVegOnly]);
 
   const handleAdd = (item: MenuItem, option?: string) => {
-    onAddToBasket(item, 1, option);
+    const size = item.sizes?.find((entry) => entry.label === modalSize);
+    const groups = (item.choiceGroups || []).map((group) => ({ group, selected: modalGroupSelections[group.name] || [] })).filter(({ selected }) => selected.length);
+    const notes = [size ? `Size: ${size.label}` : '', option ? `Option: ${option}` : '', ...groups.map(({ group, selected }) => `Group: ${group.name}=${selected.join(', ')}`)].filter(Boolean).join(' · ');
+    const optionDelta = Number(option?.match(/\+\s*R\s*(\d+(?:\.\d+)?)/i)?.[1]) || 0;
+    const groupDelta = groups.reduce((sum, { group, selected }) => sum + selected.reduce((total, label) => total + (group.options.find((entry) => entry.label === label)?.priceDelta || 0), 0), 0);
+    onAddToBasket({ ...item, price: item.price + (size?.priceDelta || 0) + optionDelta + groupDelta }, 1, notes || undefined);
     setAddedItemIds(prev => ({ ...prev, [item.id]: true }));
     setTimeout(() => {
       setAddedItemIds(prev => ({ ...prev, [item.id]: false }));
@@ -250,6 +257,7 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredItems.map((item) => {
               const isAdded = !!addedItemIds[item.id];
+              const soldOut = item.stockQuantity === 0;
               return (
                 <div
                   key={item.id}
@@ -265,6 +273,8 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
                       onClick={() => {
                         setSelectedItem(item);
                         setModalOption('');
+                        setModalSize(item.sizes?.[0]?.label || '');
+                        setModalGroupSelections({});
                       }}
                     >
                       <img
@@ -327,6 +337,8 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
                         onClick={() => {
                           setSelectedItem(item);
                           setModalOption('');
+                          setModalSize(item.sizes?.[0]?.label || '');
+                          setModalGroupSelections({});
                         }}
                         className="text-lg font-bold text-zinc-900 group-hover:text-black transition-colors cursor-pointer flex items-center gap-1"
                       >
@@ -336,6 +348,7 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
                       <p className="text-xs text-zinc-600 mt-2 line-clamp-3 leading-relaxed font-sans">
                         {item.description}
                       </p>
+                      {typeof item.stockQuantity === 'number' && item.stockQuantity > 0 && <p className="mt-2 text-[11px] font-bold text-amber-800">{item.stockQuantity} available today</p>}
 
                       {item.tags && item.tags.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 mt-3">
@@ -354,6 +367,8 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
                         onClick={() => {
                           setSelectedItem(item);
                           setModalOption('');
+                          setModalSize(item.sizes?.[0]?.label || '');
+                          setModalGroupSelections({});
                         }}
                         className="text-xs text-zinc-500 hover:text-black font-semibold flex items-center gap-1"
                       >
@@ -362,12 +377,12 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
                       </button>
 
                       <button
-                        onClick={() => handleAdd(item)}
-                        disabled={isAdded}
+                        onClick={() => { setSelectedItem(item); setModalOption(''); setModalSize(item.sizes?.[0]?.label || ''); }}
+                        disabled={isAdded || soldOut}
                         className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 shadow-xs ${
                           isAdded
                             ? 'bg-emerald-600 text-white'
-                            : 'bg-black text-white hover:bg-zinc-800'
+                            : soldOut ? 'bg-zinc-300 text-zinc-600' : 'bg-black text-white hover:bg-zinc-800'
                         }`}
                       >
                         {isAdded ? (
@@ -378,7 +393,7 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
                         ) : (
                           <>
                             <Plus className="w-3.5 h-3.5" />
-                            Add to Cart
+                            {soldOut ? 'Sold out today' : 'Add to Cart'}
                           </>
                         )}
                       </button>
@@ -412,7 +427,7 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
             {selectedItem.image && (
               <div className="relative h-52 w-full">
                 <img
-                  src={selectedItem.image}
+                  src={selectedItem.sizes?.find((size) => size.label === modalSize)?.imageUrl || selectedItem.image}
                   alt={selectedItem.name}
                   className="w-full h-full object-cover"
                   referrerPolicy="no-referrer"
@@ -437,6 +452,26 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
               <p className="text-sm text-zinc-600 leading-relaxed font-sans">
                 {selectedItem.description}
               </p>
+
+              {selectedItem.sizes && selectedItem.sizes.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-zinc-100">
+                  <label className="text-xs font-bold text-zinc-900 uppercase font-mono">Choose your size</label>
+                  <div className="space-y-2">
+                    {selectedItem.sizes.map((size) => (
+                      <button key={size.label} onClick={() => setModalSize(size.label)} className={`w-full rounded-xl border p-3 text-left ${modalSize === size.label ? 'border-black bg-zinc-100' : 'border-zinc-200'}`}>
+                        <span className="flex justify-between gap-2 text-sm font-bold"><span>{size.label}</span><span>R{selectedItem.price + size.priceDelta}</span></span>
+                        {size.description && <span className="mt-1 block text-xs font-normal text-zinc-600">{size.description}</span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {selectedItem.choiceGroups?.map((group) => {
+                const selected = modalGroupSelections[group.name] || [];
+                const missing = Math.max(0, group.minSelections - selected.length);
+                return <div key={group.name} className="space-y-2 pt-2 border-t border-zinc-100"><label className="text-xs font-bold uppercase text-zinc-900">{group.name}{group.minSelections ? ` · choose ${group.minSelections}–${group.maxSelections}` : ` · up to ${group.maxSelections}`}</label><div className="flex flex-wrap gap-2">{group.options.map((choice) => { const active = selected.includes(choice.label); return <button key={choice.label} onClick={() => setModalGroupSelections((prev) => { const current = prev[group.name] || []; if (current.includes(choice.label)) return { ...prev, [group.name]: current.filter((label) => label !== choice.label) }; if (current.length >= group.maxSelections) return prev; return { ...prev, [group.name]: [...current, choice.label] }; })} className={`rounded-full border px-3 py-2 text-xs font-semibold ${active ? 'border-black bg-black text-white' : 'border-zinc-300'}`}>{choice.label}{choice.priceDelta ? ` +R${choice.priceDelta}` : ''}</button>; })}</div>{missing > 0 && <p className="text-[11px] text-amber-700">Choose {missing} more.</p>}</div>;
+              })}
 
               {selectedItem.options && selectedItem.options.length > 0 && (
                 <div className="space-y-2 pt-2 border-t border-zinc-100">
@@ -474,7 +509,8 @@ export const MenuExplorer: React.FC<MenuExplorerProps> = ({ onAddToBasket }) => 
                     handleAdd(selectedItem, modalOption);
                     setSelectedItem(null);
                   }}
-                  className="px-5 py-2.5 rounded-xl bg-black text-white font-extrabold text-xs hover:bg-zinc-800 flex items-center gap-1.5 shadow-md"
+                  disabled={selectedItem.stockQuantity === 0 || (selectedItem.choiceGroups || []).some((group) => (modalGroupSelections[group.name] || []).length < group.minSelections)}
+                  className="px-5 py-2.5 rounded-xl bg-black text-white font-extrabold text-xs hover:bg-zinc-800 disabled:opacity-50 flex items-center gap-1.5 shadow-md"
                 >
                   <ShoppingBag className="w-4 h-4" />
                   Add to Cart

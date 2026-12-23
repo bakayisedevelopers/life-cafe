@@ -104,10 +104,11 @@ export const InboxManager: React.FC<InboxManagerProps> = ({
                     </p>
                     {order.email && <p className="text-xs text-zinc-600 mt-1">{order.email}</p>}
                     <p className="mt-1 text-[11px] font-semibold text-zinc-600">
-                      {order.paymentStatus === 'paid' ? 'Paid online' : order.paymentStatus === 'pending' ? 'Awaiting Paystack payment' : 'Payment status unavailable'}
+                      {order.paymentStatus === 'paid' ? 'Paid online' : order.paymentStatus === 'pending' ? 'Awaiting Paystack payment' : order.paymentStatus === 'refund_pending' ? 'Refund requested' : order.paymentStatus === 'paid_refund_review' ? 'Refund needs review' : 'Payment status unavailable'}
                       {order.source === 'whatsapp' ? ' · WhatsApp guest' : ' · Website guest'}
                       {order.cancellationRequested ? ' · Cancellation requested, refund review needed' : ''}
-                      {order.fulfillment ? ` · ${order.fulfillment === 'dine-in' ? 'Dine in' : 'Pickup'}` : ''}
+                      {order.fulfillment ? ` · ${order.fulfillment === 'dine-in' ? 'Dine in' : order.fulfillment === 'delivery' ? 'Delivery' : 'Pickup'}` : ''}
+                      {order.deliveryAddress ? ` · ${order.deliveryAddress}` : ''}
                       {order.arrivalDate ? ` · ${order.arrivalDate} at ${order.arrivalTime}` : ''}
                     </p>
                   </div>

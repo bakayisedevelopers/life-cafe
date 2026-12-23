@@ -99,6 +99,10 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   const [liveServices, setLiveServices] = useState<LiveServiceCatalogue[]>([]);
   const [liveMenuItems, setLiveMenuItems] = useState<MenuItem[]>([]);
   const [liveDrinks, setLiveDrinks] = useState<CoffeeDrink[]>([]);
+  const [orderItem, setOrderItem] = useState<ReelFeedItem | null>(null);
+  const [orderSize, setOrderSize] = useState('');
+  const [orderChoice, setOrderChoice] = useState('');
+  const [orderGroupSelections, setOrderGroupSelections] = useState<Record<string, string[]>>({});
   const [storageMedia, setStorageMedia] = useState<LiveStorageMedia>({
     videos: [],
     images: [],
@@ -252,9 +256,12 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
         videoUrl: mediaItems.find((media) => media.type === 'video')?.url || videoUrl,
         image: mediaItems.find((media) => media.type === 'image')?.url || item.image || findStorageImage(item.name),
         mediaItems,
+        sizes: item.sizes,
+        stockQuantity: item.stockQuantity,
+        choiceGroups: item.choiceGroups,
         choices:
           item.options && item.options.length > 0
-            ? item.options.slice(0, 3).map((opt) => ({ label: opt, priceDelta: 0 }))
+            ? item.options.slice(0, 3).map((opt) => ({ label: opt, priceDelta: Number(opt.match(/\+\s*R\s*(\d+(?:\.\d+)?)/i)?.[1]) || 0 }))
             : undefined,
         initialLikes: 0,
         initialComments: [],
@@ -280,6 +287,9 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
         videoUrl: mediaItems.find((media) => media.type === 'video')?.url || videoUrl,
         image: mediaItems.find((media) => media.type === 'image')?.url || drink.image || findStorageImage(drink.name),
         mediaItems,
+        sizes: drink.sizes,
+        stockQuantity: drink.stockQuantity,
+        choiceGroups: drink.choiceGroups,
         choices:
           drink.flavorNotes.length > 0
             ? drink.flavorNotes.slice(0, 3).map((note) => ({ label: note, priceDelta: 0 }))
@@ -367,6 +377,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   const [wifiCopied, setWifiCopied] = useState(false);
 
   const [selectedChoiceIdx, setSelectedChoiceIdx] = useState<Record<string, number>>({});
+  const [selectedSizeIdx, setSelectedSizeIdx] = useState<Record<string, number>>({});
   const [expandedDescIds, setExpandedDescIds] = useState<Record<string, boolean>>({});
   const [isDescTruncated, setIsDescTruncated] = useState(false);
   const [likedIds, setLikedIds] = useState<Record<string, boolean>>(() => {
@@ -415,7 +426,10 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   const [bookingError, setBookingError] = useState<string | null>(null);
 
   const activeItem = feedItems[activeIndex] || feedItems[0];
-  const activeMediaItems = activeItem?.mediaItems?.length ? activeItem.mediaItems : activeItem ? resolveReelMedia(undefined, activeItem.image, activeItem.videoUrl, '') : [];
+  const selectedReelSize = activeItem?.sizes?.[selectedSizeIdx[activeItem.id] ?? 0];
+  const activeMediaItems = selectedReelSize?.imageUrl
+    ? [{ url: selectedReelSize.imageUrl, type: 'image' as const }]
+    : activeItem?.mediaItems?.length ? activeItem.mediaItems : activeItem ? resolveReelMedia(undefined, activeItem.image, activeItem.videoUrl, '') : [];
   const activeMediaIndex = activeItem ? Math.min(mediaIndexes[activeItem.id] || 0, Math.max(0, activeMediaItems.length - 1)) : 0;
   const activeMedia = activeMediaItems[activeMediaIndex];
 
@@ -841,7 +855,8 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   const getComputedPrice = (item: ReelFeedItem) => {
     const idx = selectedChoiceIdx[item.id] ?? 0;
     const choice = item.choices?.[idx];
-    return item.price + (choice?.priceDelta || 0);
+    const size = item.sizes?.[selectedSizeIdx[item.id] ?? 0];
+    return item.price + (choice?.priceDelta || 0) + (size?.priceDelta || 0);
   };
 
   const getSelectedChoiceLabel = (item: ReelFeedItem) => {
@@ -901,28 +916,14 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   };
 
   const handleOrder = (item: ReelFeedItem) => {
-    if (mode === 'home' && item.targetTab) {
-      onNavigate(item.targetTab);
-      return;
-    }
     if (item.kind === 'venue' || item.kind === 'catering') {
       openBookingSheet(item);
       return;
     }
-    const price = getComputedPrice(item);
-    const choiceLabel = getSelectedChoiceLabel(item);
-    onAddToBasket(
-      {
-        id: item.id,
-        name: item.title,
-        price,
-        catalog: item.kind === 'drink' ? 'coffeeDrinks' : 'menuItems',
-      },
-      1,
-      choiceLabel
-    );
-    setOrderedToast({ title: item.title, price });
-    setTimeout(() => setOrderedToast(null), 3500);
+    setOrderItem(item);
+    setOrderSize(item.sizes?.[selectedSizeIdx[item.id] ?? 0]?.label || '');
+    setOrderChoice(getSelectedChoiceLabel(item) || '');
+    setOrderGroupSelections({});
   };
 
   const handleToggleVideoPlay = (id: string) => {
@@ -1087,10 +1088,14 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
           <LifeCafeLogo size="md" inverted className="h-8 sm:h-9 w-auto drop-shadow-md" />
         </button>
 
+        <nav aria-label="Desktop site navigation" className="pointer-events-auto hidden xl:flex items-center gap-0.5 rounded-2xl border border-white/10 bg-black/40 p-1 backdrop-blur-md">
+          {[['home', 'Home'], ['menu', 'Menu'], ['drinks', 'Drinks'], ['venue', 'Venue'], ['catering', 'Catering'], ['about', 'About'], ['contact', 'Contact']].map(([tab, label]) => <button key={tab} type="button" onClick={() => tab === 'home' ? handleNavJump('home') : handleNavJump(tab)} className={`rounded-xl px-2.5 py-2 text-[11px] font-semibold transition-colors ${(tab === mode || (tab === 'home' && mode === 'home')) ? 'bg-white/15 text-white' : 'text-zinc-200 hover:bg-white/10 hover:text-white'}`}>{label}</button>)}
+        </nav>
+
         {/* TOP-CENTER: Open · Free WiFi Badge */}
         <button
           onClick={() => setWifiPopoverOpen((prev) => !prev)}
-          className="pointer-events-auto min-h-[36px] px-3 py-1.5 rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-md border border-white/15 text-[11px] sm:text-xs font-medium text-white flex items-center gap-1.5 shadow-md transition-colors whitespace-nowrap shrink-0"
+          className="pointer-events-auto hidden sm:flex min-h-[36px] px-3 py-1.5 rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-md border border-white/15 text-[11px] sm:text-xs font-medium text-white items-center gap-1.5 shadow-md transition-colors whitespace-nowrap shrink-0"
           aria-expanded={wifiPopoverOpen}
           aria-label={`Café status: ${cafeIsOpen ? 'Open' : 'Closed'} with Free WiFi`}
         >
@@ -1100,13 +1105,18 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
           <span>Free WiFi</span>
         </button>
 
+        <div className="pointer-events-auto hidden xl:flex items-center gap-2">
+          <button type="button" onClick={onOpenAccount} className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-white/15 bg-black/40 px-3 text-xs font-semibold text-white backdrop-blur-md hover:bg-white/15"><UserRound className="h-4 w-4" />Account</button>
+          <button type="button" onClick={onOpenBasket} className="relative inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-white px-3.5 text-xs font-extrabold text-black hover:bg-zinc-200"><ShoppingBag className="h-4 w-4" />Cart{basketCount > 0 ? ` (${basketCount})` : ''}</button>
+        </div>
+
         {/* TOP-RIGHT CORNER: Clean Menu Icon */}
         <button
           onClick={() => {
             setWifiPopoverOpen(false);
             setMenuOpen(!menuOpen);
           }}
-          className="pointer-events-auto relative min-h-[44px] min-w-[44px] p-2 rounded-full text-white hover:bg-white/15 transition-colors flex items-center justify-center focus-visible:outline-2 focus-visible:outline-white shrink-0"
+          className="pointer-events-auto xl:hidden relative min-h-[44px] min-w-[44px] p-2 rounded-full text-white hover:bg-white/15 transition-colors flex items-center justify-center focus-visible:outline-2 focus-visible:outline-white shrink-0"
           aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
         >
           {menuOpen ? (
@@ -1178,7 +1188,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
 
       {/* Main visual browsing area */}
       <div className="relative z-10 w-full h-full flex items-center justify-center">
-        <div className="relative w-full h-full md:h-[94dvh] md:max-w-[480px] lg:max-w-[520px] md:rounded-3xl md:border md:border-white/15 md:shadow-2xl overflow-hidden bg-black">
+        <div className="relative w-full h-full md:h-[94dvh] md:max-w-[480px] lg:w-[min(58vw,980px)] lg:max-w-none xl:w-[min(61vw,1120px)] xl:h-[88dvh] md:rounded-3xl md:border md:border-white/15 md:shadow-2xl overflow-hidden bg-black">
           {loading && feedItems.length === 0 ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-8 text-center bg-zinc-950">
               <LoaderCircle className="w-8 h-8 animate-spin text-amber-400" aria-label="Loading" role="status" />
@@ -1429,10 +1439,17 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                       </div>
                     )}
 
+                    {activeItem.sizes && activeItem.sizes.length > 0 && (
+                      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 touch-pan-x" role="group" aria-label="Meal sizes">
+                        {activeItem.sizes.map((size, index) => <button key={size.label} onClick={() => setSelectedSizeIdx((prev) => ({ ...prev, [activeItem.id]: index }))} className={`min-h-[34px] shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${((selectedSizeIdx[activeItem.id] ?? 0) === index) ? 'border-white bg-white text-black' : 'border-white/25 bg-black/45 text-zinc-200'}`}>{size.label}{size.priceDelta > 0 ? ` +R${size.priceDelta}` : ''}</button>)}
+                      </div>
+                    )}
+
                     <div className="pt-1 touch-none">
                       <button
                         onClick={() => handleOrder(activeItem)}
-                        className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-black font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg transition-transform active:scale-[0.98]"
+                        disabled={activeItem.stockQuantity === 0}
+                        className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-black font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg transition-transform active:scale-[0.98] disabled:opacity-60"
                       >
                         {activeItem.kind === 'venue' ? (
                           <Calendar className="w-4 h-4 shrink-0" />
@@ -1440,7 +1457,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                           <ShoppingBag className="w-4 h-4 shrink-0" />
                         )}
                         <span className="whitespace-nowrap">
-                          {activeItem.orderLabel}
+                        {activeItem.stockQuantity === 0 ? 'Sold out today' : activeItem.orderLabel}
                           {computedPrice > 0 && !(mode === 'home' && activeItem.targetTab)
                             ? ` · R${computedPrice}`
                             : ''}
@@ -2060,6 +2077,23 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
               </form>
             )}
           </div>
+        </div>
+      )}
+
+      {orderItem && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onClick={() => setOrderItem(null)}>
+          <section className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 text-zinc-900 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div><p className="text-xs font-bold uppercase tracking-wider text-zinc-500">Your selection</p><h2 className="text-xl font-black">{orderItem.title}</h2></div>
+              <button aria-label="Close order details" onClick={() => setOrderItem(null)} className="rounded-full bg-zinc-100 p-2"><X className="h-5 w-5" /></button>
+            </div>
+            {(orderItem.sizes?.find((size) => size.label === orderSize)?.imageUrl || orderItem.image) && <img src={orderItem.sizes?.find((size) => size.label === orderSize)?.imageUrl || orderItem.image} alt={orderItem.title} className="mt-4 h-48 w-full rounded-xl object-cover" />}
+            <p className="mt-2 text-sm text-zinc-600">{orderItem.description}</p>
+            {orderItem.sizes?.length ? <div className="mt-5 space-y-2"><h3 className="text-xs font-bold uppercase tracking-wide">Choose size</h3>{orderItem.sizes.map((size) => <button key={size.label} onClick={() => setOrderSize(size.label)} className={`w-full rounded-xl border p-3 text-left ${orderSize === size.label ? 'border-black bg-zinc-100' : 'border-zinc-200'}`}><span className="flex justify-between text-sm font-bold"><span>{size.label}</span><span>R{orderItem.price + size.priceDelta}</span></span>{size.description && <span className="mt-1 block text-xs text-zinc-600">{size.description}</span>}</button>)}</div> : null}
+            {orderItem.choices?.length ? <div className="mt-5"><h3 className="mb-2 text-xs font-bold uppercase tracking-wide">Sauce, flavour or preference</h3><div className="flex flex-wrap gap-2">{orderItem.choices.map((choice) => <button key={choice.label} onClick={() => setOrderChoice(orderChoice === choice.label ? '' : choice.label)} className={`rounded-full border px-3 py-2 text-xs font-semibold ${orderChoice === choice.label ? 'border-black bg-black text-white' : 'border-zinc-300'}`}>{choice.label}</button>)}</div></div> : null}
+            {orderItem.choiceGroups?.map((group) => { const selected = orderGroupSelections[group.name] || []; const missing = Math.max(0, group.minSelections - selected.length); return <div key={group.name} className="mt-5"><h3 className="mb-2 text-xs font-bold uppercase">{group.name} · choose {group.minSelections}–{group.maxSelections}</h3><div className="flex flex-wrap gap-2">{group.options.map((option) => { const active = selected.includes(option.label); return <button key={option.label} onClick={() => setOrderGroupSelections((prev) => { const current = prev[group.name] || []; if (current.includes(option.label)) return { ...prev, [group.name]: current.filter((label) => label !== option.label) }; if (current.length >= group.maxSelections) return prev; return { ...prev, [group.name]: [...current, option.label] }; })} className={`rounded-full border px-3 py-2 text-xs font-semibold ${active ? 'border-black bg-black text-white' : 'border-zinc-300'}`}>{option.label}{option.priceDelta ? ` +R${option.priceDelta}` : ''}</button>; })}</div>{missing > 0 && <p className="mt-1 text-[11px] text-amber-700">Choose {missing} more.</p>}</div>; })}
+            <div className="mt-5 flex items-center justify-between border-t border-zinc-200 pt-4"><span className="text-lg font-black">R{orderItem.price + (orderItem.sizes?.find((size) => size.label === orderSize)?.priceDelta || 0) + (orderItem.choices?.find((choice) => choice.label === orderChoice)?.priceDelta || 0) + (orderItem.choiceGroups || []).reduce((sum, group) => sum + (orderGroupSelections[group.name] || []).reduce((groupSum, label) => groupSum + (group.options.find((option) => option.label === label)?.priceDelta || 0), 0), 0)}</span><button disabled={orderItem.stockQuantity === 0 || (orderItem.choiceGroups || []).some((group) => (orderGroupSelections[group.name] || []).length < group.minSelections)} onClick={() => { const size = orderItem.sizes?.find((entry) => entry.label === orderSize); const groups = (orderItem.choiceGroups || []).filter((group) => (orderGroupSelections[group.name] || []).length).map((group) => `Group: ${group.name}=${orderGroupSelections[group.name].join(', ')}`); const notes = [size ? `Size: ${size.label}` : '', orderChoice ? `Option: ${orderChoice}` : '', ...groups].filter(Boolean).join(' · '); const price = orderItem.price + (size?.priceDelta || 0) + (orderItem.choices?.find((choice) => choice.label === orderChoice)?.priceDelta || 0) + (orderItem.choiceGroups || []).reduce((sum, group) => sum + (orderGroupSelections[group.name] || []).reduce((groupSum, label) => groupSum + (group.options.find((option) => option.label === label)?.priceDelta || 0), 0), 0); onAddToBasket({ id: orderItem.id, name: orderItem.title, price, catalog: orderItem.kind === 'drink' ? 'coffeeDrinks' : 'menuItems' }, 1, notes || undefined); setOrderedToast({ title: orderItem.title, price }); setOrderItem(null); setTimeout(() => setOrderedToast(null), 3500); }} className="flex items-center gap-2 rounded-xl bg-black px-5 py-3 text-sm font-bold text-white disabled:opacity-50"><ShoppingBag className="h-4 w-4" /> {orderItem.stockQuantity === 0 ? 'Sold out today' : 'Add to Cart'}</button></div>
+          </section>
         </div>
       )}
     </div>

@@ -69,6 +69,7 @@ export default function App() {
         ...prev,
         {
           id: item.id,
+          basketKey: `${('catalog' in item && item.catalog) || ('caffeineLevel' in item ? 'coffeeDrinks' : 'menuItems')}:${item.id}:${option || ''}`,
           name: item.name,
           price: item.price,
           quantity,
@@ -83,7 +84,7 @@ export default function App() {
     setBasket((prev) => {
       return prev
         .map((item) => {
-          if (item.id === id) {
+          if ((item.basketKey || item.id) === id) {
             const newQty = item.quantity + delta;
             return newQty > 0 ? { ...item, quantity: newQty } : null;
           }
@@ -94,7 +95,7 @@ export default function App() {
   };
 
   const handleRemoveItem = (id: string) => {
-    setBasket((prev) => prev.filter((item) => item.id !== id));
+    setBasket((prev) => prev.filter((item) => (item.basketKey || item.id) !== id));
   };
 
   const handleClearBasket = () => {

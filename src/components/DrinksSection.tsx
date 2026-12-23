@@ -9,19 +9,24 @@ import {
   Compass, 
   Thermometer, 
   Zap,
-  ShoppingBag
+  ShoppingBag,
+  X,
 } from 'lucide-react';
 import { CoffeeDrink } from '../types';
 import { ZebraHeaderBorder, ZebraDivider } from './ZebraBorder';
 import { fetchLiveCoffeeDrinks } from '../firebase';
 
 interface DrinksSectionProps {
-  onAddToBasket: (drink: CoffeeDrink) => void;
+  onAddToBasket: (drink: CoffeeDrink, quantity?: number, option?: string) => void;
 }
 
 export const DrinksSection: React.FC<DrinksSectionProps> = ({ onAddToBasket }) => {
   const [selectedTemp, setSelectedTemp] = useState<'all' | 'hot' | 'iced'>('all');
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
+  const [orderDrink, setOrderDrink] = useState<CoffeeDrink | null>(null);
+  const [orderSize, setOrderSize] = useState('');
+  const [drinkChoice, setDrinkChoice] = useState('');
+  const [drinkGroupSelections, setDrinkGroupSelections] = useState<Record<string, string[]>>({});
 
   // Interactive Coffee Quiz state
   const [quizTemp, setQuizTemp] = useState<'hot' | 'iced'>('hot');
@@ -77,11 +82,22 @@ export const DrinksSection: React.FC<DrinksSectionProps> = ({ onAddToBasket }) =
   });
 
   const handleAdd = (drink: CoffeeDrink) => {
-    onAddToBasket(drink);
-    setAddedIds(prev => ({ ...prev, [drink.id]: true }));
-    setTimeout(() => {
-      setAddedIds(prev => ({ ...prev, [drink.id]: false }));
-    }, 1500);
+    setOrderDrink(drink);
+    setOrderSize(drink.sizes?.[0]?.label || '');
+    setDrinkChoice('');
+    setDrinkGroupSelections({});
+  };
+
+  const addDrinkToCart = () => {
+    if (!orderDrink) return;
+    const size = orderDrink.sizes?.find((entry) => entry.label === orderSize);
+    const groups = (orderDrink.choiceGroups || []).map((group) => ({ group, selected: drinkGroupSelections[group.name] || [] })).filter(({ selected }) => selected.length);
+    const notes = [size ? `Size: ${size.label}` : '', drinkChoice ? `Option: ${drinkChoice}` : '', ...groups.map(({ group, selected }) => `Group: ${group.name}=${selected.join(', ')}`)].filter(Boolean).join(' · ');
+    const groupDelta = groups.reduce((sum, { group, selected }) => sum + selected.reduce((total, label) => total + (group.options.find((entry) => entry.label === label)?.priceDelta || 0), 0), 0);
+    onAddToBasket({ ...orderDrink, price: orderDrink.price + (size?.priceDelta || 0) + groupDelta }, 1, notes || undefined);
+    setAddedIds((prev) => ({ ...prev, [orderDrink.id]: true }));
+    setOrderDrink(null);
+    setTimeout(() => setAddedIds((prev) => ({ ...prev, [orderDrink.id]: false })), 1500);
   };
 
   return (
@@ -267,6 +283,7 @@ export const DrinksSection: React.FC<DrinksSectionProps> = ({ onAddToBasket }) =
                         </span>
                       ))}
                     </div>
+                    {typeof drink.stockQuantity === 'number' && drink.stockQuantity > 0 && <p className="mt-2 text-[11px] font-bold text-amber-800">{drink.stockQuantity} available today</p>}
                   </div>
 
                   <div className="pt-4 mt-4 border-t border-zinc-100 flex items-center justify-between">
@@ -277,14 +294,15 @@ export const DrinksSection: React.FC<DrinksSectionProps> = ({ onAddToBasket }) =
 
                     <button
                       onClick={() => handleAdd(drink)}
+                      disabled={drink.stockQuantity === 0}
                       className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 ${
                         isAdded
                           ? 'bg-emerald-600 text-white'
-                          : 'bg-black text-white hover:bg-zinc-800'
+                          : drink.stockQuantity === 0 ? 'bg-zinc-300 text-zinc-600' : 'bg-black text-white hover:bg-zinc-800'
                       }`}
                     >
                       {isAdded ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-                      {isAdded ? 'Added' : 'Add to Cart'}
+                      {isAdded ? 'Added' : drink.stockQuantity === 0 ? 'Sold out today' : 'Add to Cart'}
                     </button>
                   </div>
                 </div>
@@ -405,6 +423,7 @@ export const DrinksSection: React.FC<DrinksSectionProps> = ({ onAddToBasket }) =
         </div>
 
       </div>
+      {orderDrink && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setOrderDrink(null)}><section className="w-full max-w-md rounded-2xl bg-white p-5 text-zinc-900 shadow-2xl" onClick={(event) => event.stopPropagation()}>{(orderDrink.sizes?.find((size) => size.label === orderSize)?.imageUrl || orderDrink.image) && <img src={orderDrink.sizes?.find((size) => size.label === orderSize)?.imageUrl || orderDrink.image} alt={orderDrink.name} className="mb-4 h-44 w-full rounded-xl object-cover" />}<div className="flex items-start justify-between"><div><p className="text-xs font-bold uppercase text-zinc-500">Your drink</p><h2 className="text-xl font-black">{orderDrink.name}</h2></div><button aria-label="Close drink options" onClick={() => setOrderDrink(null)} className="rounded-full bg-zinc-100 p-2"><X className="h-5 w-5" /></button></div><p className="mt-2 text-sm text-zinc-600">{orderDrink.description}</p>{orderDrink.sizes?.length ? <div className="mt-4 space-y-2"><h3 className="text-xs font-bold uppercase">Choose a size</h3>{orderDrink.sizes.map((size) => <button key={size.label} onClick={() => setOrderSize(size.label)} className={`w-full rounded-xl border p-3 text-left ${orderSize === size.label ? 'border-black bg-zinc-100' : 'border-zinc-200'}`}><span className="flex justify-between text-sm font-bold"><span>{size.label}</span><span>R{orderDrink.price + size.priceDelta}</span></span>{size.description && <span className="mt-1 block text-xs text-zinc-600">{size.description}</span>}</button>)}</div> : null}{orderDrink.flavorNotes.length > 0 && <div className="mt-4"><h3 className="mb-2 text-xs font-bold uppercase">Choose a flavour</h3><div className="flex flex-wrap gap-2">{orderDrink.flavorNotes.map((flavour) => <button key={flavour} onClick={() => setDrinkChoice(drinkChoice === flavour ? '' : flavour)} className={`rounded-full border px-3 py-2 text-xs font-semibold ${drinkChoice === flavour ? 'border-black bg-black text-white' : 'border-zinc-300'}`}>{flavour}</button>)}</div></div>}{orderDrink.choiceGroups?.map((group) => { const selected = drinkGroupSelections[group.name] || []; const missing = Math.max(0, group.minSelections - selected.length); return <div key={group.name} className="mt-4"><h3 className="mb-2 text-xs font-bold uppercase">{group.name} · choose {group.minSelections}–{group.maxSelections}</h3><div className="flex flex-wrap gap-2">{group.options.map((option) => { const active = selected.includes(option.label); return <button key={option.label} onClick={() => setDrinkGroupSelections((prev) => { const current = prev[group.name] || []; if (current.includes(option.label)) return { ...prev, [group.name]: current.filter((label) => label !== option.label) }; if (current.length >= group.maxSelections) return prev; return { ...prev, [group.name]: [...current, option.label] }; })} className={`rounded-full border px-3 py-2 text-xs font-semibold ${active ? 'border-black bg-black text-white' : 'border-zinc-300'}`}>{option.label}{option.priceDelta ? ` +R${option.priceDelta}` : ''}</button>; })}</div>{missing > 0 && <p className="mt-1 text-[11px] text-amber-700">Choose {missing} more.</p>}</div>; })}<button disabled={orderDrink.stockQuantity === 0 || (orderDrink.choiceGroups || []).some((group) => (drinkGroupSelections[group.name] || []).length < group.minSelections)} onClick={addDrinkToCart} className="mt-5 w-full rounded-xl bg-black py-3 text-sm font-bold text-white disabled:opacity-50">{orderDrink.stockQuantity === 0 ? 'Sold out today' : `Add to Cart · R${orderDrink.price + (orderDrink.sizes?.find((size) => size.label === orderSize)?.priceDelta || 0)}`}</button></section></div>}
     </section>
   );
 };

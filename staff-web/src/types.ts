@@ -21,6 +21,20 @@ export interface CafeMediaItem {
   type: 'image' | 'video';
 }
 
+export interface ProductSize {
+  label: string;
+  priceDelta: number;
+  description: string;
+  imageUrl?: string;
+}
+
+export interface ProductChoiceGroup {
+  name: string;
+  minSelections: number;
+  maxSelections: number;
+  options: { label: string; priceDelta: number }[];
+}
+
 export interface MenuItemRecord {
   id: string;
   name: string;
@@ -36,6 +50,9 @@ export interface MenuItemRecord {
   isAvailable: boolean;
   tags: string[];
   options: string[];
+  sizes: ProductSize[];
+  stockQuantity: number | null;
+  choiceGroups: ProductChoiceGroup[];
   createdBy: string;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -53,6 +70,9 @@ export interface CoffeeDrinkRecord {
   isSignature: boolean;
   isAvailable: boolean;
   flavorNotes: string[];
+  sizes: ProductSize[];
+  stockQuantity: number | null;
+  choiceGroups: ProductChoiceGroup[];
   createdBy: string;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -88,11 +108,13 @@ export interface MenuOrderRecord {
     price: number;
     quantity: number;
     specialNotes?: string;
+    sizeLabel?: string;
   }[];
   estimatedTotal: number;
   email?: string;
-  paymentStatus?: 'pending' | 'paid' | 'not_recorded';
-  fulfillment?: 'pickup' | 'dine-in';
+  paymentStatus?: 'pending' | 'paid' | 'not_recorded' | 'refund_pending' | 'paid_refund_review' | string;
+  fulfillment?: 'pickup' | 'dine-in' | 'delivery';
+  deliveryAddress?: string;
   arrivalDate?: string;
   arrivalTime?: string;
   source?: 'website' | 'whatsapp' | string;

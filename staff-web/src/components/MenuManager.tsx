@@ -44,6 +44,9 @@ interface FormState {
   mediaItems: CafeMediaItem[];
   tagsText: string;
   optionsText: string;
+  sizesText: string;
+  stockQuantityText: string;
+  choiceGroupsText: string;
   isPopular: boolean;
   isSignature: boolean;
   isVegetarian: boolean;
@@ -60,12 +63,29 @@ const emptyForm = (): FormState => ({
   mediaItems: [],
   tagsText: '',
   optionsText: '',
+  sizesText: '',
+  stockQuantityText: '',
+  choiceGroupsText: '',
   isPopular: false,
   isSignature: false,
   isVegetarian: false,
   isSpicy: false,
   isAvailable: true,
 });
+
+const parseSizes = (text: string) => text.split('\n').map((line) => {
+  const [label, priceDelta, description, imageUrl] = line.split('|').map((part) => part.trim());
+  return { label, priceDelta: Number(priceDelta) || 0, description: description || '', imageUrl: imageUrl || '' };
+}).filter((size) => size.label).slice(0, 12);
+
+const parseChoiceGroups = (text: string) => text.split('\n').map((line) => {
+  const [name, minText, maxText, choicesText] = line.split('|').map((part) => part.trim());
+  const options = (choicesText || '').split(',').map((choice) => {
+    const match = choice.trim().match(/^(.*?)\s*:\s*(\d+(?:\.\d+)?)\s*$/);
+    return { label: (match ? match[1] : choice).trim(), priceDelta: match ? Number(match[2]) : 0 };
+  }).filter((option) => option.label).slice(0, 20);
+  return { name, minSelections: Math.max(0, Number(minText) || 0), maxSelections: Math.max(1, Math.min(options.length || 1, Number(maxText) || 1)), options };
+}).filter((group) => group.name && group.options.length).slice(0, 8);
 
 export const MenuManager: React.FC<MenuManagerProps> = ({
   items,
@@ -118,6 +138,9 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
       mediaItems: item.mediaItems?.length ? item.mediaItems : item.imageUrl ? [{ url: item.imageUrl, type: 'image' }] : [],
       tagsText: item.tags.join(', '),
       optionsText: item.options.join(', '),
+      sizesText: item.sizes.map((size) => `${size.label}|${size.priceDelta}|${size.description}|${size.imageUrl || ''}`).join('\n'),
+      stockQuantityText: item.stockQuantity == null ? '' : String(item.stockQuantity),
+      choiceGroupsText: (item.choiceGroups || []).map((group) => `${group.name}|${group.minSelections}|${group.maxSelections}|${group.options.map((option) => `${option.label}:${option.priceDelta}`).join(', ')}`).join('\n'),
       isPopular: item.isPopular,
       isSignature: item.isSignature,
       isVegetarian: item.isVegetarian,
@@ -153,6 +176,9 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
+        sizes: parseSizes(form.sizesText),
+        stockQuantity: form.stockQuantityText.trim() === '' ? null : Math.max(0, Number(form.stockQuantityText) || 0),
+        choiceGroups: parseChoiceGroups(form.choiceGroupsText),
       };
       if (editingItem) {
         await updateMenuItem(editingItem.id, payload);
@@ -183,6 +209,9 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
       isAvailable: !item.isAvailable,
       tags: item.tags,
       options: item.options,
+      sizes: item.sizes || [],
+      stockQuantity: item.stockQuantity ?? null,
+      choiceGroups: item.choiceGroups || [],
     });
     await onRefresh();
   };
@@ -568,7 +597,7 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-zinc-800 mb-1">
-                    Add-on Options (comma-separated)
+                    Flavours, sauces and add-on choices (comma-separated)
                   </label>
                   <input
                     type="text"
@@ -579,6 +608,16 @@ export const MenuManager: React.FC<MenuManagerProps> = ({
                   />
                 </div>
               </div>
+
+              <div>
+                <label className="block text-xs font-bold text-zinc-800 mb-1">Meal sizes and drink sizes</label>
+                <textarea rows={4} value={form.sizesText} onChange={(e) => setForm({ ...form, sizesText: e.target.value })}
+                  placeholder={'One size|0|Standard serving||\nMedium|20|Larger chips and a 500ml drink|https://...\nLarge|35|Extra chips and a 750ml drink|'}
+                  className="w-full px-3.5 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs focus:outline-none focus:border-zinc-900" />
+                <p className="mt-1 text-[11px] text-zinc-500">One size per line: name | extra price | what is included | optional image URL.</p>
+              </div>
+              <div><label className="block text-xs font-bold text-zinc-800 mb-1">Available today</label><input type="number" min="0" max="100000" step="1" value={form.stockQuantityText} onChange={(e) => setForm({ ...form, stockQuantityText: e.target.value })} placeholder="Blank means unlimited" className="w-full px-3.5 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-sm" /><p className="mt-1 text-[11px] text-zinc-500">Orders reserve stock when checkout starts. Paid orders deduct it; staff-cancelled unpaid orders release it.</p></div>
+              <div><label className="block text-xs font-bold text-zinc-800 mb-1">Required sides and selectable choices</label><textarea rows={3} value={form.choiceGroupsText} onChange={(e) => setForm({ ...form, choiceGroupsText: e.target.value })} placeholder={'Sides|2|2|Creamed spinach, Chips, Salad\nSauce|0|1|BBQ sauce, Peri-peri'} className="w-full px-3.5 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs" /><p className="mt-1 text-[11px] text-zinc-500">One group per line: group name | minimum picks | maximum picks | choices. Add optional prices as Choice:15.</p></div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
                 {[

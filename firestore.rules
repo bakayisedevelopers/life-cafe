@@ -132,7 +132,7 @@ service cloud.firestore {
 
     function isValidMenuItem(data) {
       return data.keys().hasAll(['name', 'category', 'price', 'description', 'imageUrl', 'isPopular', 'isSignature', 'isVegetarian', 'isSpicy', 'isAvailable', 'tags', 'options', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'category', 'price', 'description', 'imageUrl', 'mediaItems', 'isPopular', 'isSignature', 'isVegetarian', 'isSpicy', 'isAvailable', 'tags', 'options', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'category', 'price', 'description', 'imageUrl', 'mediaItems', 'isPopular', 'isSignature', 'isVegetarian', 'isSpicy', 'isAvailable', 'tags', 'options', 'sizes', 'stockQuantity', 'reservedQuantity', 'choiceGroups', 'createdBy', 'createdAt', 'updatedAt'])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
         && data.category in ['breakfast', 'lunch', 'tramezzini', 'burgers', 'french_toast_omelette', 'snacks_sides']
         && data.price is number && data.price >= 0 && data.price <= 100000
@@ -146,6 +146,10 @@ service cloud.firestore {
         && data.isAvailable is bool
         && isValidStringList(data.tags, 10, 60)
         && isValidStringList(data.options, 15, 80)
+        && (!('sizes' in data) || (data.sizes is list && data.sizes.size() <= 12))
+        && (!('stockQuantity' in data) || data.stockQuantity == null || (data.stockQuantity is int && data.stockQuantity >= 0 && data.stockQuantity <= 100000))
+        && (!('reservedQuantity' in data) || (data.reservedQuantity is int && data.reservedQuantity >= 0 && data.reservedQuantity <= 100000))
+        && (!('choiceGroups' in data) || (data.choiceGroups is list && data.choiceGroups.size() <= 8))
         && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -153,7 +157,7 @@ service cloud.firestore {
 
     function isValidCoffeeDrink(data) {
       return data.keys().hasAll(['name', 'price', 'description', 'imageUrl', 'caffeineLevel', 'temp', 'isSignature', 'isAvailable', 'flavorNotes', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'price', 'description', 'imageUrl', 'mediaItems', 'caffeineLevel', 'temp', 'isSignature', 'isAvailable', 'flavorNotes', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'price', 'description', 'imageUrl', 'mediaItems', 'caffeineLevel', 'temp', 'isSignature', 'isAvailable', 'flavorNotes', 'sizes', 'stockQuantity', 'reservedQuantity', 'choiceGroups', 'createdBy', 'createdAt', 'updatedAt'])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
         && data.price is number && data.price >= 0 && data.price <= 100000
         && data.description is string && data.description.size() >= 1 && data.description.size() <= 1000
@@ -164,6 +168,10 @@ service cloud.firestore {
         && data.isSignature is bool
         && data.isAvailable is bool
         && isValidStringList(data.flavorNotes, 10, 60)
+        && (!('sizes' in data) || (data.sizes is list && data.sizes.size() <= 12))
+        && (!('stockQuantity' in data) || data.stockQuantity == null || (data.stockQuantity is int && data.stockQuantity >= 0 && data.stockQuantity <= 100000))
+        && (!('reservedQuantity' in data) || (data.reservedQuantity is int && data.reservedQuantity >= 0 && data.reservedQuantity <= 100000))
+        && (!('choiceGroups' in data) || (data.choiceGroups is list && data.choiceGroups.size() <= 8))
         && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -319,7 +327,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'name', 'category', 'price', 'description', 'imageUrl', 'mediaItems',
           'isPopular', 'isSignature', 'isVegetarian', 'isSpicy',
-          'isAvailable', 'tags', 'options', 'updatedAt'
+          'isAvailable', 'tags', 'options', 'sizes', 'stockQuantity', 'choiceGroups', 'updatedAt'
         ]);
       allow delete: if isVerifiedAdmin();
     }
@@ -344,7 +352,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'name', 'price', 'description', 'imageUrl', 'mediaItems',
           'caffeineLevel', 'temp', 'isSignature', 'isAvailable',
-          'flavorNotes', 'updatedAt'
+          'flavorNotes', 'sizes', 'stockQuantity', 'choiceGroups', 'updatedAt'
         ]);
       allow delete: if isVerifiedAdmin();
     }

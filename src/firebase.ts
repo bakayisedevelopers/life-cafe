@@ -79,7 +79,8 @@ export type CafeOrderCheckout = {
   email: string;
   phone: string;
   notes: string;
-  fulfillment: 'dine-in' | 'pickup';
+  fulfillment: 'dine-in' | 'pickup' | 'delivery';
+  deliveryAddress?: string;
   arrivalDate: string;
   arrivalTime: string;
   guests: number;
@@ -615,6 +616,9 @@ export async function fetchLiveMenuItems(): Promise<MenuItem[]> {
           options: Array.isArray(data.options) && data.options.length > 0
             ? data.options.map(String)
             : undefined,
+          sizes: Array.isArray(data.sizes) ? data.sizes.filter((size: any) => size && typeof size.label === 'string').map((size: any) => ({ label: String(size.label), priceDelta: Number(size.priceDelta) || 0, description: String(size.description || ''), imageUrl: String(size.imageUrl || '') })) : [],
+          stockQuantity: typeof data.stockQuantity === 'number' ? Math.max(0, data.stockQuantity - (Number(data.reservedQuantity) || 0)) : null,
+          choiceGroups: Array.isArray(data.choiceGroups) ? data.choiceGroups.filter((group: any) => group && typeof group.name === 'string').map((group: any) => ({ name: String(group.name), minSelections: Number(group.minSelections) || 0, maxSelections: Math.max(1, Number(group.maxSelections) || 1), options: Array.isArray(group.options) ? group.options.filter((option: any) => option && typeof option.label === 'string').map((option: any) => ({ label: String(option.label), priceDelta: Number(option.priceDelta) || 0 })) : [] })) : [],
         };
       });
     return deduplicateByTitle(
@@ -652,6 +656,9 @@ export async function fetchLiveCoffeeDrinks(): Promise<CoffeeDrink[]> {
           temp: (data.temp as CoffeeDrink['temp']) || 'hot',
           isSignature: Boolean(data.isSignature),
           flavorNotes: Array.isArray(data.flavorNotes) ? data.flavorNotes.map(String) : [],
+          sizes: Array.isArray(data.sizes) ? data.sizes.filter((size: any) => size && typeof size.label === 'string').map((size: any) => ({ label: String(size.label), priceDelta: Number(size.priceDelta) || 0, description: String(size.description || ''), imageUrl: String(size.imageUrl || '') })) : [],
+          stockQuantity: typeof data.stockQuantity === 'number' ? Math.max(0, data.stockQuantity - (Number(data.reservedQuantity) || 0)) : null,
+          choiceGroups: Array.isArray(data.choiceGroups) ? data.choiceGroups.filter((group: any) => group && typeof group.name === 'string').map((group: any) => ({ name: String(group.name), minSelections: Number(group.minSelections) || 0, maxSelections: Math.max(1, Number(group.maxSelections) || 1), options: Array.isArray(group.options) ? group.options.filter((option: any) => option && typeof option.label === 'string').map((option: any) => ({ label: String(option.label), priceDelta: Number(option.priceDelta) || 0 })) : [] })) : [],
         };
       });
     return deduplicateByTitle(

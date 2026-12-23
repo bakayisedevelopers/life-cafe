@@ -24,7 +24,7 @@ export const OrderDrawer: React.FC<OrderDrawerProps> = ({
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [contactInfo, setContactInfo] = useState({ name: '', email: '', phone: '', notes: '', date: '', time: '09:00', fulfillment: 'pickup' as 'pickup' | 'dine-in', guests: 1 });
+  const [contactInfo, setContactInfo] = useState({ name: '', email: '', phone: '', notes: '', date: '', time: '09:00', fulfillment: 'pickup' as 'pickup' | 'dine-in' | 'delivery', guests: 1, deliveryAddress: '' });
 
   if (!isOpen) return null;
 
@@ -42,6 +42,7 @@ export const OrderDrawer: React.FC<OrderDrawerProps> = ({
         notes: contactInfo.notes,
         items: basket,
         fulfillment: contactInfo.fulfillment,
+        deliveryAddress: contactInfo.deliveryAddress,
         arrivalDate: contactInfo.date,
         arrivalTime: contactInfo.time,
         guests: contactInfo.guests,
@@ -118,7 +119,7 @@ export const OrderDrawer: React.FC<OrderDrawerProps> = ({
               <div className="space-y-3">
                 {basket.map((item) => (
                   <div
-                    key={item.id}
+                    key={item.basketKey || item.id}
                     className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between gap-3"
                   >
                     <div className="flex-1">
@@ -136,14 +137,14 @@ export const OrderDrawer: React.FC<OrderDrawerProps> = ({
                     <div className="flex items-center gap-2">
                       <div className="flex items-center rounded-lg bg-white border border-zinc-200 p-1">
                         <button
-                          onClick={() => onUpdateQuantity(item.id, -1)}
+                          onClick={() => onUpdateQuantity(item.basketKey || item.id, -1)}
                           className="p-1 hover:text-black text-zinc-600"
                         >
                           <Minus className="w-3 h-3" />
                         </button>
                         <span className="px-2 text-xs font-bold text-zinc-900">{item.quantity}</span>
                         <button
-                          onClick={() => onUpdateQuantity(item.id, 1)}
+                          onClick={() => onUpdateQuantity(item.basketKey || item.id, 1)}
                           className="p-1 hover:text-black text-zinc-600"
                         >
                           <Plus className="w-3 h-3" />
@@ -151,7 +152,7 @@ export const OrderDrawer: React.FC<OrderDrawerProps> = ({
                       </div>
 
                       <button
-                        onClick={() => onRemoveItem(item.id)}
+                        onClick={() => onRemoveItem(item.basketKey || item.id)}
                         className="p-1.5 text-zinc-400 hover:text-red-600"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -195,8 +196,8 @@ export const OrderDrawer: React.FC<OrderDrawerProps> = ({
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <label className="text-[11px] text-zinc-600">Order for
-                      <select value={contactInfo.fulfillment} onChange={e => setContactInfo({ ...contactInfo, fulfillment: e.target.value as 'pickup' | 'dine-in' })} className="mt-1 w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs">
-                        <option value="pickup">Pickup</option><option value="dine-in">Dine in</option>
+                      <select value={contactInfo.fulfillment} onChange={e => setContactInfo({ ...contactInfo, fulfillment: e.target.value as 'pickup' | 'dine-in' | 'delivery' })} className="mt-1 w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs">
+                        <option value="pickup">Pickup</option><option value="dine-in">Dine in</option><option value="delivery">Delivery</option>
                       </select>
                     </label>
                     <label className="text-[11px] text-zinc-600">Guests
@@ -209,6 +210,7 @@ export const OrderDrawer: React.FC<OrderDrawerProps> = ({
                       <input type="time" required value={contactInfo.time} onChange={e => setContactInfo({ ...contactInfo, time: e.target.value })} className="mt-1 w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs" />
                     </label>
                   </div>
+                  {contactInfo.fulfillment === 'delivery' && <input required value={contactInfo.deliveryAddress} onChange={(e) => setContactInfo({ ...contactInfo, deliveryAddress: e.target.value })} placeholder="Delivery address * (delivery fee confirmed separately)" className="w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs" />}
                   <textarea
                     rows={2}
                     placeholder="Special requests, arrival time, or coffee milk choices..."

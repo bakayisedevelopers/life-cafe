@@ -350,6 +350,9 @@ export async function listMenuItems(): Promise<MenuItemRecord[]> {
         isAvailable: data.isAvailable !== false,
         tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
         options: Array.isArray(data.options) ? data.options.map(String) : [],
+        sizes: Array.isArray(data.sizes) ? data.sizes.filter((size: any) => size && typeof size.label === 'string').map((size: any) => ({ label: String(size.label), priceDelta: Number(size.priceDelta) || 0, description: String(size.description || ''), imageUrl: String(size.imageUrl || '') })) : [],
+        stockQuantity: typeof data.stockQuantity === 'number' ? Math.max(0, data.stockQuantity) : null,
+        choiceGroups: Array.isArray(data.choiceGroups) ? data.choiceGroups.filter((group: any) => group && typeof group.name === 'string').map((group: any) => ({ name: String(group.name), minSelections: Number(group.minSelections) || 0, maxSelections: Math.max(1, Number(group.maxSelections) || 1), options: Array.isArray(group.options) ? group.options.filter((option: any) => option && typeof option.label === 'string').map((option: any) => ({ label: String(option.label), priceDelta: Number(option.priceDelta) || 0 })) : [] })) : [],
         createdBy: String(data.createdBy || ''),
         createdAt: data.createdAt,
         updatedAt: data.updatedAt,
@@ -374,6 +377,9 @@ export async function createMenuItem(input: {
   isAvailable: boolean;
   tags: string[];
   options: string[];
+  sizes: MenuItemRecord['sizes'];
+  stockQuantity: number | null;
+  choiceGroups: MenuItemRecord['choiceGroups'];
 }): Promise<string> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('You must be signed in.');
@@ -399,6 +405,9 @@ export async function createMenuItem(input: {
       isAvailable: Boolean(input.isAvailable),
       tags: sanitizeStringArray(input.tags, 10, 60),
       options: sanitizeStringArray(input.options, 15, 80),
+      sizes: input.sizes.slice(0, 12).map((size) => ({ label: size.label.trim().slice(0, 50), priceDelta: Math.max(0, Math.min(100000, Number(size.priceDelta) || 0)), description: size.description.trim().slice(0, 250), imageUrl: String(size.imageUrl || '').trim().slice(0, 1000) })).filter((size) => size.label),
+      stockQuantity: input.stockQuantity == null ? null : Math.max(0, Math.min(100000, Math.round(Number(input.stockQuantity) || 0))),
+      choiceGroups: input.choiceGroups.slice(0, 8).map((group) => ({ name: group.name.trim().slice(0, 50), minSelections: Math.max(0, Math.min(20, Math.round(group.minSelections))), maxSelections: Math.max(1, Math.min(20, Math.round(group.maxSelections))), options: group.options.slice(0, 20).map((option) => ({ label: option.label.trim().slice(0, 80), priceDelta: Math.max(0, Math.min(100000, Number(option.priceDelta) || 0)) })).filter((option) => option.label) })).filter((group) => group.name && group.options.length),
       createdBy: uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -434,6 +443,9 @@ export async function updateMenuItem(
       isAvailable: Boolean(input.isAvailable),
       tags: sanitizeStringArray(input.tags, 10, 60),
       options: sanitizeStringArray(input.options, 15, 80),
+      sizes: input.sizes.slice(0, 12).map((size) => ({ label: size.label.trim().slice(0, 50), priceDelta: Math.max(0, Math.min(100000, Number(size.priceDelta) || 0)), description: size.description.trim().slice(0, 250), imageUrl: String(size.imageUrl || '').trim().slice(0, 1000) })).filter((size) => size.label),
+      stockQuantity: input.stockQuantity == null ? null : Math.max(0, Math.min(100000, Math.round(Number(input.stockQuantity) || 0))),
+      choiceGroups: input.choiceGroups.slice(0, 8).map((group) => ({ name: group.name.trim().slice(0, 50), minSelections: Math.max(0, Math.min(20, Math.round(group.minSelections))), maxSelections: Math.max(1, Math.min(20, Math.round(group.maxSelections))), options: group.options.slice(0, 20).map((option) => ({ label: option.label.trim().slice(0, 80), priceDelta: Math.max(0, Math.min(100000, Number(option.priceDelta) || 0)) })).filter((option) => option.label) })).filter((group) => group.name && group.options.length),
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
@@ -471,6 +483,9 @@ export async function listCoffeeDrinks(): Promise<CoffeeDrinkRecord[]> {
         isSignature: Boolean(data.isSignature),
         isAvailable: data.isAvailable !== false,
         flavorNotes: Array.isArray(data.flavorNotes) ? data.flavorNotes.map(String) : [],
+        sizes: Array.isArray(data.sizes) ? data.sizes.filter((size: any) => size && typeof size.label === 'string').map((size: any) => ({ label: String(size.label), priceDelta: Number(size.priceDelta) || 0, description: String(size.description || ''), imageUrl: String(size.imageUrl || '') })) : [],
+        stockQuantity: typeof data.stockQuantity === 'number' ? Math.max(0, data.stockQuantity) : null,
+        choiceGroups: Array.isArray(data.choiceGroups) ? data.choiceGroups.filter((group: any) => group && typeof group.name === 'string').map((group: any) => ({ name: String(group.name), minSelections: Number(group.minSelections) || 0, maxSelections: Math.max(1, Number(group.maxSelections) || 1), options: Array.isArray(group.options) ? group.options.filter((option: any) => option && typeof option.label === 'string').map((option: any) => ({ label: String(option.label), priceDelta: Number(option.priceDelta) || 0 })) : [] })) : [],
         createdBy: String(data.createdBy || ''),
         createdAt: data.createdAt,
         updatedAt: data.updatedAt,
@@ -492,6 +507,9 @@ export async function createCoffeeDrink(input: {
   isSignature: boolean;
   isAvailable: boolean;
   flavorNotes: string[];
+  sizes: CoffeeDrinkRecord['sizes'];
+  stockQuantity: number | null;
+  choiceGroups: CoffeeDrinkRecord['choiceGroups'];
 }): Promise<string> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('You must be signed in.');
@@ -514,6 +532,9 @@ export async function createCoffeeDrink(input: {
       isSignature: Boolean(input.isSignature),
       isAvailable: Boolean(input.isAvailable),
       flavorNotes: sanitizeStringArray(input.flavorNotes, 10, 60),
+      sizes: input.sizes.slice(0, 12).map((size) => ({ label: size.label.trim().slice(0, 50), priceDelta: Math.max(0, Math.min(100000, Number(size.priceDelta) || 0)), description: size.description.trim().slice(0, 250), imageUrl: String(size.imageUrl || '').trim().slice(0, 1000) })).filter((size) => size.label),
+      stockQuantity: input.stockQuantity == null ? null : Math.max(0, Math.min(100000, Math.round(Number(input.stockQuantity) || 0))),
+      choiceGroups: input.choiceGroups.slice(0, 8).map((group) => ({ name: group.name.trim().slice(0, 50), minSelections: Math.max(0, Math.min(20, Math.round(group.minSelections))), maxSelections: Math.max(1, Math.min(20, Math.round(group.maxSelections))), options: group.options.slice(0, 20).map((option) => ({ label: option.label.trim().slice(0, 80), priceDelta: Math.max(0, Math.min(100000, Number(option.priceDelta) || 0)) })).filter((option) => option.label) })).filter((group) => group.name && group.options.length),
       createdBy: uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -546,6 +567,9 @@ export async function updateCoffeeDrink(
       isSignature: Boolean(input.isSignature),
       isAvailable: Boolean(input.isAvailable),
       flavorNotes: sanitizeStringArray(input.flavorNotes, 10, 60),
+      sizes: input.sizes.slice(0, 12).map((size) => ({ label: size.label.trim().slice(0, 50), priceDelta: Math.max(0, Math.min(100000, Number(size.priceDelta) || 0)), description: size.description.trim().slice(0, 250), imageUrl: String(size.imageUrl || '').trim().slice(0, 1000) })).filter((size) => size.label),
+      stockQuantity: input.stockQuantity == null ? null : Math.max(0, Math.min(100000, Math.round(Number(input.stockQuantity) || 0))),
+      choiceGroups: input.choiceGroups.slice(0, 8).map((group) => ({ name: group.name.trim().slice(0, 50), minSelections: Math.max(0, Math.min(20, Math.round(group.minSelections))), maxSelections: Math.max(1, Math.min(20, Math.round(group.maxSelections))), options: group.options.slice(0, 20).map((option) => ({ label: option.label.trim().slice(0, 80), priceDelta: Math.max(0, Math.min(100000, Number(option.priceDelta) || 0)) })).filter((option) => option.label) })).filter((group) => group.name && group.options.length),
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
@@ -875,7 +899,8 @@ export async function listMenuOrders(): Promise<MenuOrderRecord[]> {
         estimatedTotal: Number(data.estimatedTotal) || 0,
         email: String(data.email || ''),
         paymentStatus: (data.paymentStatus as MenuOrderRecord['paymentStatus']) || 'not_recorded',
-        fulfillment: data.fulfillment === 'dine-in' ? 'dine-in' : data.fulfillment === 'pickup' ? 'pickup' : undefined,
+        fulfillment: data.fulfillment === 'dine-in' ? 'dine-in' : data.fulfillment === 'delivery' ? 'delivery' : data.fulfillment === 'pickup' ? 'pickup' : undefined,
+        deliveryAddress: String(data.deliveryAddress || ''),
         arrivalDate: String(data.arrivalDate || ''),
         arrivalTime: String(data.arrivalTime || ''),
         source: String(data.source || 'website'),

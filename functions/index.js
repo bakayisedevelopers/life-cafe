@@ -81,10 +81,35 @@ const reelChoicePrices = {
 };
 
 function getAuthoritativePrice(product, selectedOption) {
-  const base = Number(product.price);
-  if (!selectedOption) return base;
+  let base = Number(product.price);
+  const selectedSize = String(selectedOption || '').match(/(?:^|\s*[·;]\s*)Size:\s*([^·;]+)/i)?.[1]?.trim();
+  if (selectedSize) {
+    const size = (Array.isArray(product.sizes) ? product.sizes : []).find((entry) => String(entry.label || '').toLowerCase() === selectedSize.toLowerCase());
+    if (!size) throw new HttpsError("failed-precondition", `The selected size for ${cleanString(product.name, 100)} is no longer available.`);
+    base += Number(size.priceDelta) || 0;
+  }
+  const notes = String(selectedOption || '');
+  const groupMatches = [...notes.matchAll(/(?:^|\s*[·;]\s*)Group:\s*([^=·;]+)=([^·;]+)/ig)];
+  const configuredGroups = Array.isArray(product.choiceGroups) ? product.choiceGroups : [];
+  for (const group of configuredGroups) {
+    if (Number(group.minSelections || 0) > 0 && !groupMatches.some((match) => match[1].trim().toLowerCase() === String(group.name || '').toLowerCase())) throw new HttpsError("failed-precondition", `Choose the required ${cleanString(group.name, 80)} options for ${cleanString(product.name, 100)}.`);
+  }
+  for (const match of groupMatches) {
+    const groupName = match[1].trim();
+    const selectedLabels = [...new Set(match[2].split(',').map((label) => label.trim()).filter(Boolean))];
+    const group = configuredGroups.find((entry) => String(entry.name || '').toLowerCase() === groupName.toLowerCase());
+    if (!group) throw new HttpsError("failed-precondition", `The ${groupName} choices for ${cleanString(product.name, 100)} are no longer available.`);
+    if (selectedLabels.length < Number(group.minSelections || 0) || selectedLabels.length > Number(group.maxSelections || 1)) throw new HttpsError("failed-precondition", `Choose ${group.minSelections || 0} to ${group.maxSelections || 1} options for ${groupName}.`);
+    for (const label of selectedLabels) {
+      const choice = (Array.isArray(group.options) ? group.options : []).find((entry) => String(entry.label || '').toLowerCase() === label.toLowerCase());
+      if (!choice) throw new HttpsError("failed-precondition", `${label} is no longer available for ${groupName}.`);
+      base += Number(choice.priceDelta) || 0;
+    }
+  }
+  const optionText = notes.replace(/(?:^|\s*[·;]\s*)Size:\s*[^·;]+/ig, '').replace(/(?:^|\s*[·;]\s*)Group:\s*[^=·;]+=[^·;]+/ig, '').replace(/^\s*[·;]\s*/, '').replace(/\s*[·;]\s*$/, '').replace(/^Option:\s*/i, '').trim();
+  if (!optionText) return base;
   const options = Array.isArray(product.options) ? product.options : [];
-  const optionLabel = selectedOption.replace(/\s*\(\s*\+\s*R\s*\d+(?:\.\d+)?\s*\)\s*$/i, "");
+  const optionLabel = optionText.replace(/\s*\(\s*\+\s*R\s*\d+(?:\.\d+)?\s*\)\s*$/i, "");
   const normalizedSelection = optionLabel.toLowerCase().replace(/[^a-z0-9]/g, "");
   const catalogOption = normalizedSelection && options.find((option) => String(option).split("(")[0].toLowerCase().replace(/[^a-z0-9]/g, "") === normalizedSelection);
   if (catalogOption) {
@@ -92,8 +117,64 @@ function getAuthoritativePrice(product, selectedOption) {
     return base + (match ? Number(match[1]) : 0);
   }
   const reelOptions = reelChoicePrices[cleanString(product.name, 150)];
-  if (reelOptions && Object.prototype.hasOwnProperty.call(reelOptions, selectedOption)) return base + reelOptions[selectedOption];
+  if (reelOptions && Object.prototype.hasOwnProperty.call(reelOptions, optionText)) return base + reelOptions[optionText];
+  if (Array.isArray(product.flavorNotes) && product.flavorNotes.some((flavor) => String(flavor).toLowerCase() === optionText.toLowerCase())) return base;
   throw new HttpsError("failed-precondition", `The selected option for ${cleanString(product.name, 100)} is no longer available. Remove it and refresh the menu.`);
+}
+
+async function reserveInventoryAndCreateOrder(orderRef, items, orderData) {
+  const grouped = new Map();
+  for (const item of items) {
+    const key = `${item.catalog}/${item.id}`;
+    const current = grouped.get(key) || { catalog: item.catalog, id: item.id, quantity: 0 };
+    current.quantity += Number(item.quantity) || 0;
+    grouped.set(key, current);
+  }
+  const reservations = [...grouped.values()];
+  await firestore.runTransaction(async (transaction) => {
+    const refs = reservations.map((entry) => ({ entry, ref: firestore.collection(entry.catalog).doc(entry.id) }));
+    const snapshots = await Promise.all(refs.map(({ ref }) => transaction.get(ref)));
+    const limitedReservations = [];
+    refs.forEach(({ entry, ref }, index) => {
+      const snapshot = snapshots[index];
+      if (!snapshot.exists || snapshot.data().isAvailable !== true) throw new HttpsError("failed-precondition", "One or more items are no longer available. Refresh the menu and try again.");
+      const item = snapshot.data();
+      if (typeof item.stockQuantity !== "number") return;
+      const reservedQuantity = Math.max(0, Number(item.reservedQuantity) || 0);
+      const available = Math.max(0, Number(item.stockQuantity) - reservedQuantity);
+      if (available < entry.quantity) throw new HttpsError("failed-precondition", `${cleanString(item.name, 100)} has only ${available} available today.`);
+      transaction.set(ref, { reservedQuantity: reservedQuantity + entry.quantity }, { merge: true });
+      limitedReservations.push(entry);
+    });
+    transaction.set(orderRef, { ...orderData, inventoryReservations: limitedReservations, inventoryReserved: limitedReservations.length > 0 });
+  });
+}
+
+async function settleOrderInventory(orderRef, consume) {
+  await firestore.runTransaction(async (transaction) => {
+    const orderSnapshot = await transaction.get(orderRef);
+    if (!orderSnapshot.exists) return;
+    const order = orderSnapshot.data();
+    if (order.inventoryReserved !== true || !Array.isArray(order.inventoryReservations)) {
+      if (consume) transaction.set(orderRef, { paymentStatus: "paid", paidAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      return;
+    }
+    const reservations = order.inventoryReservations;
+    const refs = reservations.map((entry) => ({ entry, ref: firestore.collection(entry.catalog).doc(entry.id) }));
+    const snapshots = await Promise.all(refs.map(({ ref }) => transaction.get(ref)));
+    refs.forEach(({ entry, ref }, index) => {
+      const snapshot = snapshots[index];
+      if (!snapshot.exists) return;
+      const current = snapshot.data();
+      const reservedQuantity = Math.max(0, Number(current.reservedQuantity) || 0);
+      const update = { reservedQuantity: Math.max(0, reservedQuantity - Number(entry.quantity || 0)) };
+      if (consume && typeof current.stockQuantity === "number") update.stockQuantity = Math.max(0, current.stockQuantity - Number(entry.quantity || 0));
+      transaction.set(ref, update, { merge: true });
+    });
+    transaction.set(orderRef, consume
+      ? { paymentStatus: "paid", paidAt: admin.firestore.FieldValue.serverTimestamp(), inventoryReserved: false, inventoryConsumed: true }
+      : { inventoryReserved: false, inventoryReservationReleased: true }, { merge: true });
+  });
 }
 
 exports.createCafeOrderCheckout = onCall({ region: "us-central1", maxInstances: 20 }, async (request) => {
@@ -102,12 +183,14 @@ exports.createCafeOrderCheckout = onCall({ region: "us-central1", maxInstances: 
   const email = cleanString(data.email, 160).toLowerCase();
   const phone = cleanString(data.phone, 40);
   const notes = cleanString(data.notes, 1000);
-  const fulfillment = data.fulfillment === "dine-in" ? "dine-in" : "pickup";
+  const fulfillment = ["dine-in", "delivery"].includes(data.fulfillment) ? data.fulfillment : "pickup";
+  const deliveryAddress = fulfillment === "delivery" ? cleanString(data.deliveryAddress, 500) : "";
   const arrivalDate = cleanString(data.arrivalDate, 10);
   const arrivalTime = cleanString(data.arrivalTime, 5);
   const guests = Math.max(1, Math.min(20, Math.round(Number(data.guests) || 1)));
   if (!customerName || !/^\S+@\S+\.\S+$/.test(email) || phone.length < 5) throw new HttpsError("invalid-argument", "Enter your name, a valid email address, and a WhatsApp or phone number.");
   if (!isValidVisitDate(arrivalDate) || !isValidVisitTime(arrivalTime)) throw new HttpsError("invalid-argument", "Choose a valid future visit date and time.");
+  if (fulfillment === "delivery" && deliveryAddress.length < 8) throw new HttpsError("invalid-argument", "Enter a complete delivery address.");
   if (!Array.isArray(data.items) || !data.items.length || data.items.length > 30) throw new HttpsError("invalid-argument", "Your cart is empty or contains too many items.");
 
   const items = [];
@@ -126,7 +209,9 @@ exports.createCafeOrderCheckout = onCall({ region: "us-central1", maxInstances: 
     const item = snap.data();
     const price = getAuthoritativePrice(item, cleanString(submitted?.specialNotes, 300));
     if (!Number.isFinite(price) || price <= 0) throw new HttpsError("failed-precondition", `${cleanString(item.name, 120)} is not available for online ordering.`);
-    items.push({ id: snap.id, catalog: collectionName, name: cleanString(item.name, 150), price, quantity, ...(cleanString(submitted.specialNotes, 300) ? { specialNotes: cleanString(submitted.specialNotes, 300) } : {}) });
+    const specialNotes = cleanString(submitted.specialNotes, 300);
+    const sizeLabel = specialNotes.match(/(?:^|\s*[·;]\s*)Size:\s*([^·;]+)/i)?.[1]?.trim() || "";
+    items.push({ id: snap.id, catalog: collectionName, name: cleanString(item.name, 150), price, quantity, ...(sizeLabel ? { sizeLabel } : {}), ...(specialNotes ? { specialNotes } : {}) });
   }
   const total = Math.round(items.reduce((sum, item) => sum + item.price * item.quantity, 0) * 100);
   if (total < 100 || total > 50000000) throw new HttpsError("invalid-argument", "The order total is outside the supported payment range.");
@@ -147,7 +232,11 @@ exports.createCafeOrderCheckout = onCall({ region: "us-central1", maxInstances: 
     throw new HttpsError("unavailable", "Could not start secure payment. Please try again.");
   }
   const customerUid = request.auth?.uid || "";
-  await orderRef.set({ customerName, email, phone, notes, items, estimatedTotal: total / 100, status: "pending", paymentStatus: "pending", paymentReference: reference, paymentAuthorizationUrl: payment.data.authorization_url, paymentLinkCreatedAtMs: Date.now(), fulfillment, arrivalDate, arrivalTime, guests, source: "website", customerUid, ownerType: request.auth?.token.firebase?.sign_in_provider === "anonymous" ? "guest" : customerUid ? "account" : "unlinked_guest", createdAt: admin.firestore.FieldValue.serverTimestamp() });
+  await reserveInventoryAndCreateOrder(orderRef, items, { customerName, email, phone, notes, items, estimatedTotal: total / 100, status: "pending", paymentStatus: "pending", paymentReference: reference, paymentAuthorizationUrl: payment.data.authorization_url, paymentLinkCreatedAtMs: Date.now(), fulfillment, ...(deliveryAddress ? { deliveryAddress } : {}), arrivalDate, arrivalTime, guests, source: "website", customerUid, ownerType: request.auth?.token.firebase?.sign_in_provider === "anonymous" ? "guest" : customerUid ? "account" : "unlinked_guest", createdAt: admin.firestore.FieldValue.serverTimestamp() });
+  if (fulfillment === "dine-in") {
+    const booking = await createTableReservationWithWaiter({ name: customerName, email, phone, eventDate: arrivalDate, eventTime: arrivalTime, guests, eventType: "Dine-in Order Reservation", notes: `Table reserved for order ${orderRef.id}. ${notes}`.trim(), menuOrderId: orderRef.id, selectedPlatters: [], status: "pending", source: "website_order", customerUid, ownerType: request.auth?.token.firebase?.sign_in_provider === "anonymous" ? "guest" : customerUid ? "account" : "unlinked_guest", createdAt: admin.firestore.FieldValue.serverTimestamp() });
+    await orderRef.set({ tableReservationId: booking.bookingId, assignedWaiterName: booking.assignedWaiterName }, { merge: true });
+  }
   if (customerUid) await saveCafeCustomerProfile(customerUid, { name: customerName, email, phone });
   return { authorizationUrl: payment.data.authorization_url, reference, orderId: orderRef.id };
 });
@@ -168,7 +257,14 @@ async function verifyPaystackReference(reference) {
   }
   const order = await orderRef.get();
   if (!order.exists || order.data().paymentReference !== reference || result.data.currency !== "ZAR" || Math.round(Number(order.data().estimatedTotal) * 100) !== Number(result.data.amount)) return { paid: false };
-  await orderRef.set({ paymentStatus: "paid", paidAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+  if (order.data().status === "cancelled" || order.data().inventoryReservationReleased === true) {
+    const refundResponse = await fetch("https://api.paystack.co/refund", { method: "POST", headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" }, body: JSON.stringify({ transaction: result.data.id }), signal: AbortSignal.timeout(12000) });
+    const refund = await refundResponse.json().catch(() => ({}));
+    await orderRef.set({ paymentStatus: refundResponse.ok && refund.status ? "refund_pending" : "paid_refund_review", capturedAfterCancellation: true, capturedPaymentAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+    if (!refundResponse.ok || !refund.status) logger.error("Paystack refund after cancelled order needs review", { orderId: orderRef.id, code: refund.code });
+    return { paid: false, refundRequested: refundResponse.ok && Boolean(refund.status) };
+  }
+  await settleOrderInventory(orderRef, true);
   return { paid: true, orderId: orderRef.id };
 }
 
@@ -199,6 +295,13 @@ exports.verifyCafePayment = onCall({ region: "us-central1", maxInstances: 20 }, 
   const reference = cleanString(request.data?.reference, 100);
   if (!/^life_[a-f0-9-]{36}$/i.test(reference)) throw new HttpsError("invalid-argument", "Invalid payment reference.");
   return verifyPaystackReference(reference);
+});
+
+exports.releaseCancelledCafeOrderInventory = onDocumentUpdated("menuOrders/{orderId}", async (event) => {
+  const before = event.data?.before?.data();
+  const after = event.data?.after?.data();
+  if (!before || !after || before.status === after.status || after.status !== "cancelled" || after.paymentStatus === "paid") return;
+  await settleOrderInventory(event.data.after.ref, false);
 });
 
 exports.retryCafeOrderPayment = onCall({ region: "us-central1", maxInstances: 20 }, async (request) => {
@@ -636,16 +739,16 @@ async function handleWhatsAppGuestFlow(phone, text, lastInboundAtMs = Date.now()
       return "Welcome to Life Café at New Life Church Witbank. Reply *book* to reserve a table, *order* to order meals, *pay* for an unpaid order link, or *status* to check requests. No account is needed. Send *link account* to connect WhatsApp activity to your website account. Reply *start over* to clear a chat flow.";
     }
     await saveWhatsAppSession(ref, session, lastInboundAtMs);
-    return session.step === "name" ? "What name should I put on the table reservation?" : "What would you like to order? Send item names and quantities, for example: Cappuccino x2, Chicken Burger x1. Reply *menu* to see the available items.";
+    return session.step === "name" ? "What name should I put on the table reservation?" : "What would you like to order? Send item names, sizes and quantities, for example: Chicken Burger (Large) x1; Cappuccino (Regular) x2. Add choices in [brackets], e.g. Burger [Sides=Chips+Salad] (Large) x1. Reply *menu* to see available items.";
   }
   if (normalized === "menu" && session.flow === "order") {
     const [foods, drinks] = await Promise.all([firestore.collection("menuItems").where("isAvailable", "==", true).limit(35).get(), firestore.collection("coffeeDrinks").where("isAvailable", "==", true).limit(25).get()]);
-    const names = [...foods.docs, ...drinks.docs].map((d) => `${cleanString(d.data().name, 60)} R${Number(d.data().price) || 0}`);
-    return names.length ? `Available today:\n${names.join("\n")}\n\nReply with item names and quantities (e.g. Cappuccino x2).` : "I can’t load the menu right now. Please try again shortly.";
+    const names = [...foods.docs, ...drinks.docs].map((d) => { const item = d.data(); const sizes = Array.isArray(item.sizes) ? item.sizes.map((size) => size.label).join("/") : ""; const groups = Array.isArray(item.choiceGroups) ? item.choiceGroups.map((group) => `${group.name} (${group.minSelections}-${group.maxSelections}): ${group.options.map((option) => option.label).join(", ")}`).join("; ") : ""; const soldOut = typeof item.stockQuantity === "number" && item.stockQuantity - (Number(item.reservedQuantity) || 0) <= 0; return `${cleanString(item.name, 60)} R${Number(item.price) || 0}${sizes ? ` · Sizes: ${sizes}` : ""}${groups ? ` · Choices: ${groups}` : ""}${soldOut ? " · SOLD OUT" : ""}`; });
+    return names.length ? `Available today:\n${names.join("\n")}\n\nReply with item names, sizes and quantities. Separate items with a semicolon.` : "I can’t load the menu right now. Please try again shortly.";
   }
   if (session.flow === "start") {
     if (/^(1|book|booking|table|reservation)$/i.test(message)) { session = { flow: "reservation", step: "name" }; await saveWhatsAppSession(ref, session, lastInboundAtMs); return "What name should I put on the table reservation?"; }
-    if (/^(2|order|food)$/i.test(message)) { session = { flow: "order", step: "items" }; await saveWhatsAppSession(ref, session, lastInboundAtMs); return "What would you like to order? Send item names and quantities (e.g. Cappuccino x2). Reply *menu* to view items."; }
+    if (/^(2|order|food)$/i.test(message)) { session = { flow: "order", step: "items" }; await saveWhatsAppSession(ref, session, lastInboundAtMs); return "What would you like to order? Send item names, sizes and quantities, for example: Chicken Burger (Large) x1; Cappuccino (Regular) x2. Add choices in [brackets], e.g. Burger [Sides=Chips+Salad] (Large) x1. Reply *menu* to view items."; }
     return "Reply *book* to reserve a table or *order* to order meals.";
   }
   if (session.flow === "reservation") {
@@ -667,15 +770,41 @@ async function handleWhatsAppGuestFlow(phone, text, lastInboundAtMs = Date.now()
     if (session.step === "items") {
       const [foods, drinks] = await Promise.all([firestore.collection("menuItems").where("isAvailable", "==", true).limit(100).get(), firestore.collection("coffeeDrinks").where("isAvailable", "==", true).limit(100).get()]);
       const products = [...foods.docs.map((d) => ({ id: d.id, catalog: "menuItems", ...d.data() })), ...drinks.docs.map((d) => ({ id: d.id, catalog: "coffeeDrinks", ...d.data() }))];
-      const parts = message.split(/[,\n]+/).map((part) => part.trim()).filter(Boolean);
+      const parts = message.split(/[;\n]+/).map((part) => part.trim()).filter(Boolean);
       const items = [];
       for (const part of parts) {
         const qtyMatch = part.match(/(?:\s*[x×]\s*(\d+)|\s+(\d+))\s*$/i);
         const quantity = Math.max(1, Math.min(20, Number(qtyMatch?.[1] || qtyMatch?.[2] || 1)));
-        const term = part.replace(/(?:\s*[x×]\s*\d+|\s+\d+)\s*$/i, "").trim().toLowerCase();
+        const cleanPart = part.replace(/(?:\s*[x×]\s*\d+|\s+\d+)\s*$/i, "").trim();
+        const optionMatch = cleanPart.match(/\[([^\]]+)\]/);
+        const sizeMatch = cleanPart.match(/\(([^()]*)\)\s*$/);
+        const term = cleanPart.replace(/\[[^\]]+\]/g, "").replace(/\([^()]*\)\s*$/g, "").trim().toLowerCase();
         const product = products.find((p) => String(p.name || "").toLowerCase() === term) || products.find((p) => String(p.name || "").toLowerCase().includes(term));
         if (!product || !Number(product.price)) return `I couldn't find “${term}” on today's menu. Reply *menu* to see choices, or send the complete item list again.`;
-        items.push({ id: product.id, catalog: product.catalog, name: cleanString(product.name, 150), price: Number(product.price), quantity });
+        const availableToday = typeof product.stockQuantity === "number" ? Math.max(0, product.stockQuantity - (Number(product.reservedQuantity) || 0)) : null;
+        if (availableToday === 0) return `${cleanString(product.name, 80)} is sold out for today. Please reply *menu* to see available choices.`;
+        if (availableToday !== null && availableToday < quantity) return `There are only ${availableToday} ${cleanString(product.name, 80)} available today. Please resend the full list with a quantity of ${availableToday} or less.`;
+        const size = sizeMatch ? (Array.isArray(product.sizes) ? product.sizes.find((entry) => String(entry.label || '').toLowerCase() === sizeMatch[1].trim().toLowerCase()) : null) : null;
+        if (Array.isArray(product.sizes) && product.sizes.length && !size) return `${cleanString(product.name, 80)} has these sizes: ${product.sizes.map((entry) => `${entry.label}${Number(entry.priceDelta) ? ` (+R${Number(entry.priceDelta)})` : ''}`).join(', ')}. Please send the full order again with one size in parentheses, for example: ${cleanString(product.name, 60)} (${product.sizes[0].label}) x${quantity}.`;
+        if (sizeMatch && !size) return `I couldn't find that size for ${cleanString(product.name, 80)}. Available sizes: ${(product.sizes || []).map((entry) => entry.label).join(', ')}.`;
+        const option = optionMatch?.[1]?.trim() || '';
+        let optionNote = '';
+        if (option.includes('=')) {
+          const [groupName, labelsText] = option.split('=', 2).map((part) => part.trim());
+          const group = (product.choiceGroups || []).find((entry) => String(entry.name || '').toLowerCase() === groupName.toLowerCase());
+          const labels = (labelsText || '').split('+').map((label) => label.trim()).filter(Boolean);
+          if (!group || labels.length < Number(group?.minSelections || 0) || labels.length > Number(group?.maxSelections || 1)) return `Please choose ${group?.minSelections || 1} to ${group?.maxSelections || 1} options for ${groupName}. Available: ${(group?.options || []).map((entry) => entry.label).join(', ')}.`;
+          if (!labels.every((label) => group.options.some((entry) => String(entry.label).toLowerCase() === label.toLowerCase()))) return `One of those ${groupName} choices is unavailable. Options: ${group.options.map((entry) => entry.label).join(', ')}.`;
+          optionNote = `Group: ${groupName}=${labels.join(', ')}`;
+        } else if (option) {
+          const allowedChoices = [...(Array.isArray(product.options) ? product.options : []), ...(Array.isArray(product.flavorNotes) ? product.flavorNotes : [])];
+          if (!allowedChoices.some((entry) => String(entry).split('(')[0].trim().toLowerCase() === option.toLowerCase())) return `I couldn't find the option “${option}” for ${cleanString(product.name, 80)}. Available choices: ${allowedChoices.join(', ') || 'none'}.`;
+          optionNote = `Option: ${option}`;
+        }
+        const specialNotes = [size ? `Size: ${size.label}` : '', optionNote].filter(Boolean).join(' · ');
+        let authoritativePrice;
+        try { authoritativePrice = getAuthoritativePrice(product, specialNotes); } catch (error) { return error.message; }
+        items.push({ id: product.id, catalog: product.catalog, name: cleanString(product.name, 150), price: authoritativePrice, quantity, ...(size ? { sizeLabel: size.label } : {}), ...(specialNotes ? { specialNotes } : {}) });
       }
       if (!items.length) return "Please send at least one item name and quantity, for example: Cappuccino x2.";
       next.items = items; next.step = "name"; await saveWhatsAppSession(ref, next, lastInboundAtMs); return "What name should I put on the order?";
@@ -685,11 +814,31 @@ async function handleWhatsAppGuestFlow(phone, text, lastInboundAtMs = Date.now()
     if (session.step === "date") { if (!isValidVisitDate(message)) return "Please enter a future date as YYYY-MM-DD."; next.date = message; next.step = "time"; await saveWhatsAppSession(ref, next, lastInboundAtMs); return "What time should the order be ready? Please use 24-hour time, such as 09:30."; }
     if (session.step === "time") {
       if (!isValidVisitTime(message)) return "Please enter the time as HH:MM, such as 09:30.";
-      next.time = message; next.step = "fulfillment"; await saveWhatsAppSession(ref, next, lastInboundAtMs); return "Will you collect the order or dine in? Reply *pickup* or *dine in*.";
+      next.time = message; next.step = "fulfillment"; await saveWhatsAppSession(ref, next, lastInboundAtMs); return "Will you collect, dine in, or have it delivered? Reply *pickup*, *dine in*, or *delivery*.";
     }
     if (session.step === "fulfillment") {
-      const fulfillment = normalized.includes("dine") ? "dine-in" : normalized.includes("pickup") || normalized.includes("collect") ? "pickup" : "";
-      if (!fulfillment) return "Please reply *pickup* or *dine in*.";
+      const fulfillment = normalized.includes("dine") ? "dine-in" : normalized.includes("deliver") ? "delivery" : normalized.includes("pickup") || normalized.includes("collect") ? "pickup" : "";
+      if (!fulfillment) return "Please reply *pickup*, *dine in*, or *delivery*.";
+      next.fulfillment = fulfillment;
+      if (fulfillment === "dine-in") { next.step = "guests"; await saveWhatsAppSession(ref, next, lastInboundAtMs); return "How many guests are dining in with this order?"; }
+      if (fulfillment === "delivery") { next.step = "deliveryAddress"; await saveWhatsAppSession(ref, next, lastInboundAtMs); return "Please send the full delivery address. Delivery fee will be confirmed separately."; }
+      next.guests = 1;
+      next.step = "payment";
+      await saveWhatsAppSession(ref, next, lastInboundAtMs);
+    }
+    if (session.step === "guests") {
+      const guests = Number(message);
+      if (!Number.isInteger(guests) || guests < 1 || guests > 20) return "Please enter a guest count from 1 to 20.";
+      next.fulfillment = "dine-in"; next.guests = guests; next.step = "payment"; await saveWhatsAppSession(ref, next, lastInboundAtMs);
+    }
+    if (session.step === "deliveryAddress") {
+      const deliveryAddress = cleanString(message, 500);
+      if (deliveryAddress.length < 8) return "Please send a complete delivery address.";
+      next.fulfillment = "delivery"; next.deliveryAddress = deliveryAddress; next.guests = 1; next.step = "payment"; await saveWhatsAppSession(ref, next, lastInboundAtMs);
+    }
+    if (["fulfillment", "guests", "deliveryAddress", "payment"].includes(session.step)) {
+      const fulfillment = next.fulfillment || session.fulfillment || "pickup";
+      const deliveryAddress = next.deliveryAddress || session.deliveryAddress || "";
       if (!PAYSTACK_SECRET_KEY()) return "Online ordering is not quite ready yet. Please call Life Café to order, or try again later.";
       const totalCents = Math.round(session.items.reduce((sum, item) => sum + item.price * item.quantity, 0) * 100);
       const reference = `life_${crypto.randomUUID()}`;
@@ -698,9 +847,16 @@ async function handleWhatsAppGuestFlow(phone, text, lastInboundAtMs = Date.now()
       const payment = await initResponse.json().catch(() => ({}));
       if (!initResponse.ok || !payment.status || !payment.data?.authorization_url) return "I couldn't start your secure payment just now. Your cart is saved in this chat; please try again in a few minutes or message *cancel* to restart.";
       const customerUid = await getLinkedCafeUid(phone);
-      await orderRef.set({ customerName: cleanString(session.name, 120), email: session.email, phone, notes: "Guest order via WhatsApp", items: session.items, estimatedTotal: totalCents / 100, status: "pending", paymentStatus: "pending", paymentReference: reference, paymentAuthorizationUrl: payment.data.authorization_url, paymentLinkCreatedAtMs: Date.now(), fulfillment, arrivalDate: session.date, arrivalTime: session.time, guests: 1, source: "whatsapp", customerUid, ownerType: customerUid ? "account" : "guest", whatsappLastInboundAtMs: lastInboundAtMs, createdAt: admin.firestore.FieldValue.serverTimestamp() });
+      try {
+        await reserveInventoryAndCreateOrder(orderRef, session.items, { customerName: cleanString(session.name, 120), email: session.email, phone, notes: "Guest order via WhatsApp", items: session.items, estimatedTotal: totalCents / 100, status: "pending", paymentStatus: "pending", paymentReference: reference, paymentAuthorizationUrl: payment.data.authorization_url, paymentLinkCreatedAtMs: Date.now(), fulfillment, ...(deliveryAddress ? { deliveryAddress } : {}), arrivalDate: session.date, arrivalTime: session.time, guests: next.guests || session.guests || 1, source: "whatsapp", customerUid, ownerType: customerUid ? "account" : "guest", whatsappLastInboundAtMs: lastInboundAtMs, createdAt: admin.firestore.FieldValue.serverTimestamp() });
+      } catch (error) {
+        if (error instanceof HttpsError && error.code === "failed-precondition") return error.message;
+        throw error;
+      }
+      let waiterMessage = "";
+      if (fulfillment === "dine-in") { const booking = await createTableReservationWithWaiter({ name: cleanString(session.name, 120), email: session.email, phone, eventDate: session.date, eventTime: session.time, guests: next.guests || session.guests || 1, eventType: "Dine-in Order Reservation", notes: `Table reserved for order ${orderRef.id}.`, menuOrderId: orderRef.id, selectedPlatters: [], status: "pending", source: "whatsapp_order", customerUid, ownerType: customerUid ? "account" : "guest", whatsappLastInboundAtMs: lastInboundAtMs, createdAt: admin.firestore.FieldValue.serverTimestamp() }); await orderRef.set({ tableReservationId: booking.bookingId, assignedWaiterName: booking.assignedWaiterName }, { merge: true }); waiterMessage = booking.assignedWaiterName ? ` Your waiter is ${booking.assignedWaiterName}.` : " Life Café will assign your waiter."; }
       await ref.delete();
-      return `Your order total is R${(totalCents / 100).toFixed(2)}. Pay securely here: ${payment.data.authorization_url}\n\nWe’ll confirm your order once payment is received.`;
+      return `Your order total is R${(totalCents / 100).toFixed(2)}. Pay securely here: ${payment.data.authorization_url}\n\nWe’ll confirm your order once payment is received.${waiterMessage}`;
     }
   }
   await ref.delete().catch(() => {});

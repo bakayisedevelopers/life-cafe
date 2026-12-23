@@ -34,6 +34,9 @@ interface DrinkFormState {
   isAvailable: boolean;
   labels: string[];
   labelDraft: string;
+  sizesText: string;
+  stockQuantityText: string;
+  choiceGroupsText: string;
 }
 
 const SUGGESTED_LABELS = [
@@ -56,6 +59,9 @@ const emptyForm = (): DrinkFormState => ({
   isAvailable: true,
   labels: [],
   labelDraft: '',
+  sizesText: '',
+  stockQuantityText: '',
+  choiceGroupsText: '',
 });
 
 export const DrinksManager: React.FC<DrinksManagerProps> = ({ drinks, onRefresh }) => {
@@ -112,6 +118,9 @@ export const DrinksManager: React.FC<DrinksManagerProps> = ({ drinks, onRefresh 
       isAvailable: drink.isAvailable,
       labels: drink.flavorNotes,
       labelDraft: '',
+      sizesText: (drink.sizes || []).map((size) => `${size.label}|${size.priceDelta}|${size.description}|${size.imageUrl || ''}`).join('\n'),
+      stockQuantityText: drink.stockQuantity == null ? '' : String(drink.stockQuantity),
+      choiceGroupsText: (drink.choiceGroups || []).map((group) => `${group.name}|${group.minSelections}|${group.maxSelections}|${group.options.map((option) => `${option.label}:${option.priceDelta}`).join(', ')}`).join('\n'),
     });
     setErrorMsg(null);
     setModalOpen(true);
@@ -173,6 +182,9 @@ export const DrinksManager: React.FC<DrinksManagerProps> = ({ drinks, onRefresh 
         isSignature: isSig,
         isAvailable: form.isAvailable,
         flavorNotes: allLabels.slice(0, 10),
+        sizes: form.sizesText.split('\n').map((line) => { const [label, delta, description, imageUrl] = line.split('|').map((part) => part.trim()); return { label, priceDelta: Number(delta) || 0, description: description || '', imageUrl: imageUrl || '' }; }).filter((size) => size.label).slice(0, 12),
+        stockQuantity: form.stockQuantityText.trim() === '' ? null : Math.max(0, Number(form.stockQuantityText) || 0),
+        choiceGroups: form.choiceGroupsText.split('\n').map((line) => { const [name, minText, maxText, choicesText] = line.split('|').map((part) => part.trim()); const options = (choicesText || '').split(',').map((choice) => { const match = choice.trim().match(/^(.*?)\s*:\s*(\d+(?:\.\d+)?)\s*$/); return { label: (match ? match[1] : choice).trim(), priceDelta: match ? Number(match[2]) : 0 }; }).filter((option) => option.label).slice(0, 20); return { name, minSelections: Math.max(0, Number(minText) || 0), maxSelections: Math.max(1, Math.min(options.length || 1, Number(maxText) || 1)), options }; }).filter((group) => group.name && group.options.length).slice(0, 8),
       };
       if (editing) {
         await updateCoffeeDrink(editing.id, payload);
@@ -200,6 +212,9 @@ export const DrinksManager: React.FC<DrinksManagerProps> = ({ drinks, onRefresh 
       isSignature: drink.isSignature,
       isAvailable: !drink.isAvailable,
       flavorNotes: drink.flavorNotes,
+      sizes: drink.sizes || [],
+      stockQuantity: drink.stockQuantity ?? null,
+      choiceGroups: drink.choiceGroups || [],
     });
     await onRefresh();
   };
@@ -631,6 +646,14 @@ export const DrinksManager: React.FC<DrinksManagerProps> = ({ drinks, onRefresh 
                   className="w-full px-3.5 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-sm focus:outline-none focus:border-zinc-900"
                 />
               </div>
+
+              <div>
+                <label className="block text-xs font-bold text-zinc-800 mb-1">Drink sizes</label>
+                <textarea rows={3} value={form.sizesText} onChange={(e) => setForm({ ...form, sizesText: e.target.value })} placeholder={'Regular|0|250ml cup|\nLarge|12|Large 400ml cup|https://...'} className="w-full px-3.5 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs" />
+                <p className="mt-1 text-[11px] text-zinc-500">One size per line: name | extra price | description | optional image URL.</p>
+              </div>
+              <div><label className="block text-xs font-bold text-zinc-800 mb-1">Available today</label><input type="number" min="0" max="100000" step="1" value={form.stockQuantityText} onChange={(e) => setForm({ ...form, stockQuantityText: e.target.value })} placeholder="Blank means unlimited" className="w-full px-3.5 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-sm" /><p className="mt-1 text-[11px] text-zinc-500">Paid orders deduct stock; staff-cancelled unpaid orders release reservations.</p></div>
+              <div><label className="block text-xs font-bold text-zinc-800 mb-1">Drink flavour choices</label><textarea rows={3} value={form.choiceGroupsText} onChange={(e) => setForm({ ...form, choiceGroupsText: e.target.value })} placeholder={'Flavour|1|1|Mango, Passion fruit, House blend'} className="w-full px-3.5 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs" /><p className="mt-1 text-[11px] text-zinc-500">One group per line: group name | minimum picks | maximum picks | choices. Add optional prices as Choice:15.</p></div>
 
               <MediaGalleryPicker
                 value={form.mediaItems}

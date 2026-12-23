@@ -12,6 +12,20 @@ export interface CafeMediaItem {
   type: 'image' | 'video';
 }
 
+export interface ProductSize {
+  label: string;
+  priceDelta: number;
+  description: string;
+  imageUrl?: string;
+}
+
+export interface ProductChoiceGroup {
+  name: string;
+  minSelections: number;
+  maxSelections: number;
+  options: { label: string; priceDelta: number }[];
+}
+
 export interface MenuItem {
   id: string;
   name: string;
@@ -26,6 +40,9 @@ export interface MenuItem {
   mediaItems?: CafeMediaItem[];
   tags?: string[];
   options?: string[];
+  sizes?: ProductSize[];
+  stockQuantity?: number | null;
+  choiceGroups?: ProductChoiceGroup[];
 }
 
 export interface CoffeeDrink {
@@ -39,6 +56,9 @@ export interface CoffeeDrink {
   image?: string;
   mediaItems?: CafeMediaItem[];
   flavorNotes: string[];
+  sizes?: ProductSize[];
+  stockQuantity?: number | null;
+  choiceGroups?: ProductChoiceGroup[];
 }
 
 export interface CafeValue {
@@ -78,11 +98,13 @@ export interface CateringOption {
 
 export interface OrderBasketItem {
   id: string;
+  basketKey?: string;
   name: string;
   price: number;
   quantity: number;
   catalog?: 'menuItems' | 'coffeeDrinks';
   specialNotes?: string;
+  sizeLabel?: string;
 }
 
 export interface BookingFormData {

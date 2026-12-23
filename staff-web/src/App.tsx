@@ -227,12 +227,34 @@ export default function App() {
     { id: 'people', label: 'People', icon: Users },
     { id: 'profile', label: 'Profile', icon: UserCircle2 },
   ];
+  const desktopNavItems = [
+    ...bottomNavItems,
+    { id: 'notifications' as StaffTab, label: 'Notifications', icon: Bell },
+  ];
 
   return (
-    <div className="min-h-screen bg-zinc-50 text-zinc-900 flex flex-col font-sans">
+    <div className="min-h-screen lg:h-dvh lg:overflow-hidden bg-zinc-50 text-zinc-900 flex flex-col lg:flex-row font-sans">
+      <aside className="hidden lg:flex lg:w-64 xl:w-72 shrink-0 flex-col border-r border-zinc-200 bg-white">
+        <div className="h-20 shrink-0 border-b border-zinc-200 px-5 flex items-center gap-3">
+          <div className="h-11 w-11 rounded-2xl bg-black text-white flex items-center justify-center font-serif text-lg font-bold">L</div>
+          <div><p className="font-serif text-base font-bold">Life Café</p><p className="text-[11px] text-zinc-500">Staff workspace</p></div>
+        </div>
+        <nav aria-label="Staff navigation" className="flex-1 min-h-0 overflow-y-auto p-3 space-y-1">
+          {desktopNavItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return <button key={item.id} type="button" onClick={() => setActiveTab(item.id)} aria-current={active ? 'page' : undefined} className={`relative flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm transition-colors ${active ? 'bg-black text-white font-bold shadow-sm' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 font-medium'}`}><Icon className="h-4 w-4 shrink-0" /><span className="flex-1">{item.label}</span>{item.id === 'notifications' && pendingNotificationsCount > 0 && <span className={`min-w-5 rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold ${active ? 'bg-white text-black' : 'bg-red-600 text-white'}`}>{pendingNotificationsCount > 99 ? '99+' : pendingNotificationsCount}</span>}</button>;
+          })}
+        </nav>
+        <div className="shrink-0 border-t border-zinc-200 p-4 flex items-center gap-3">
+          <div className="h-10 w-10 shrink-0 rounded-xl bg-zinc-100 text-zinc-900 flex items-center justify-center font-bold">{staffInitial}</div>
+          <div className="min-w-0"><p className="truncate text-sm font-semibold">{staffName}</p><p className="truncate text-xs text-zinc-500">{roleLabel}</p></div>
+        </div>
+      </aside>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:h-dvh">
       {/* Top Row: Signed-in User (Left) + Notifications Icon Only (Right) */}
       <div className="sticky top-0 z-40 w-full bg-zinc-50/95 backdrop-blur-md border-b border-zinc-200">
-      <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-1 flex items-center justify-between gap-4">
+      <div className="max-w-7xl lg:max-w-none w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-2 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-black text-white font-serif text-sm font-bold flex items-center justify-center shrink-0">
             {staffInitial}
@@ -268,7 +290,7 @@ export default function App() {
       </div>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28">
+      <main className="flex-1 min-h-0 overflow-y-auto max-w-7xl lg:max-w-none w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 lg:pb-8 xl:px-10">
         {dataError && (
           <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs">
             <strong>Firestore Sync Notice:</strong> {dataError}
@@ -363,7 +385,7 @@ export default function App() {
       {/* Bottom Menu Navigation Bar */}
       <nav
         aria-label="Staff bottom navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-zinc-200"
+        className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-zinc-200 lg:hidden"
       >
         <div className="max-w-3xl mx-auto px-1 sm:px-4 h-16 grid grid-cols-7 items-center">
           {bottomNavItems.map((item) => {
@@ -420,6 +442,7 @@ export default function App() {
           })}
         </div>
       </nav>
+      </div>
     </div>
   );
 }

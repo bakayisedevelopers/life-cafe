@@ -41,6 +41,9 @@ export interface ReelFeedItem {
   image: string;
   mediaItems?: CafeMediaItem[];
   choices?: ReelChoiceOption[];
+  sizes?: import('../types').ProductSize[];
+  stockQuantity?: number | null;
+  choiceGroups?: import('../types').ProductChoiceGroup[];
   initialLikes: number;
   initialComments: ReelCommentSeed[];
   orderLabel: string;

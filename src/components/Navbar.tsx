@@ -128,7 +128,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               {/* Toggle Overlay Button */}
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="p-2 rounded-xl text-zinc-800 hover:text-black hover:bg-zinc-100 transition-all focus:outline-none select-none border border-zinc-200"
+                className="lg:hidden p-2 rounded-xl text-zinc-800 hover:text-black hover:bg-zinc-100 transition-all focus:outline-none select-none border border-zinc-200"
                 aria-label="Toggle Navigation Overlay"
               >
                 {mobileMenuOpen ? (
@@ -141,6 +141,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           </div>
         </div>
+        <nav aria-label="Desktop navigation" className="hidden lg:flex items-center justify-center gap-1 border-t border-zinc-200/80 px-4 py-1.5">
+          {[...primaryNavItems, ...otherServicesItems].map((item) => <button key={item.id} type="button" onClick={() => handleNavClick(item.id)} aria-current={activeTab === item.id ? 'page' : undefined} className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${activeTab === item.id ? 'bg-black text-white' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950'}`}>{item.label}</button>)}
+        </nav>
       </header>
 
       {/* Modern Transparent Frosted-Glass Navigation Overlay */}
