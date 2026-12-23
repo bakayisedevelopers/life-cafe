@@ -31,6 +31,18 @@ function phoneIdentity(value) { return String(value || "").replace(/[^0-9]/g, ""
 function phoneIdentityHash(value) { return crypto.createHash("sha256").update(phoneIdentity(value)).digest("hex"); }
 function hasAuth(request) { return Boolean(request.auth?.uid); }
 
+function johannesburgDateKey(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Johannesburg", year: "2-digit", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${value.year}${value.month}${value.day}`;
+}
+
+function orderQueuePrefix(items) {
+  const hasMeals = items.some((item) => item.catalog === "menuItems");
+  const hasDrinks = items.some((item) => item.catalog === "coffeeDrinks");
+  return hasMeals && hasDrinks ? "M" : hasDrinks ? "D" : "F";
+}
+
 async function saveCafeCustomerProfile(uid, values = {}) {
   if (!uid) return;
   const profileRef = firestore.collection("cafeCustomers").doc(uid);
@@ -131,9 +143,16 @@ async function reserveInventoryAndCreateOrder(orderRef, items, orderData) {
     grouped.set(key, current);
   }
   const reservations = [...grouped.values()];
+  const dateKey = johannesburgDateKey();
+  const prefix = orderQueuePrefix(items);
+  const queueCounterRef = firestore.collection("orderQueueCounters").doc(`${dateKey}_${prefix}`);
+  let queueNumber = "";
   await firestore.runTransaction(async (transaction) => {
     const refs = reservations.map((entry) => ({ entry, ref: firestore.collection(entry.catalog).doc(entry.id) }));
-    const snapshots = await Promise.all(refs.map(({ ref }) => transaction.get(ref)));
+    const [snapshots, counterSnapshot] = await Promise.all([
+      Promise.all(refs.map(({ ref }) => transaction.get(ref))),
+      transaction.get(queueCounterRef),
+    ]);
     const limitedReservations = [];
     refs.forEach(({ entry, ref }, index) => {
       const snapshot = snapshots[index];
@@ -146,8 +165,12 @@ async function reserveInventoryAndCreateOrder(orderRef, items, orderData) {
       transaction.set(ref, { reservedQuantity: reservedQuantity + entry.quantity }, { merge: true });
       limitedReservations.push(entry);
     });
-    transaction.set(orderRef, { ...orderData, inventoryReservations: limitedReservations, inventoryReserved: limitedReservations.length > 0 });
+    const sequence = (Number(counterSnapshot.data()?.lastSequence) || 0) + 1;
+    queueNumber = `${prefix}-${dateKey}-${String(sequence).padStart(4, "0")}`;
+    transaction.set(queueCounterRef, { dateKey, prefix, lastSequence: sequence, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+    transaction.set(orderRef, { ...orderData, status: "placed", queueNumber, queueDate: dateKey, inventoryReservations: limitedReservations, inventoryReserved: limitedReservations.length > 0 });
   });
+  return { queueNumber, queueDate: dateKey };
 }
 
 async function settleOrderInventory(orderRef, consume) {
@@ -232,13 +255,13 @@ exports.createCafeOrderCheckout = onCall({ region: "us-central1", maxInstances: 
     throw new HttpsError("unavailable", "Could not start secure payment. Please try again.");
   }
   const customerUid = request.auth?.uid || "";
-  await reserveInventoryAndCreateOrder(orderRef, items, { customerName, email, phone, notes, items, estimatedTotal: total / 100, status: "pending", paymentStatus: "pending", paymentReference: reference, paymentAuthorizationUrl: payment.data.authorization_url, paymentLinkCreatedAtMs: Date.now(), fulfillment, ...(deliveryAddress ? { deliveryAddress } : {}), arrivalDate, arrivalTime, guests, source: "website", customerUid, ownerType: request.auth?.token.firebase?.sign_in_provider === "anonymous" ? "guest" : customerUid ? "account" : "unlinked_guest", createdAt: admin.firestore.FieldValue.serverTimestamp() });
+  const queue = await reserveInventoryAndCreateOrder(orderRef, items, { customerName, email, phone, notes, items, estimatedTotal: total / 100, paymentStatus: "pending", paymentReference: reference, paymentAuthorizationUrl: payment.data.authorization_url, paymentLinkCreatedAtMs: Date.now(), fulfillment, ...(deliveryAddress ? { deliveryAddress } : {}), arrivalDate, arrivalTime, guests, source: "website", customerUid, ownerType: request.auth?.token.firebase?.sign_in_provider === "anonymous" ? "guest" : customerUid ? "account" : "unlinked_guest", createdAt: admin.firestore.FieldValue.serverTimestamp() });
   if (fulfillment === "dine-in") {
     const booking = await createTableReservationWithWaiter({ name: customerName, email, phone, eventDate: arrivalDate, eventTime: arrivalTime, guests, eventType: "Dine-in Order Reservation", notes: `Table reserved for order ${orderRef.id}. ${notes}`.trim(), menuOrderId: orderRef.id, selectedPlatters: [], status: "pending", source: "website_order", customerUid, ownerType: request.auth?.token.firebase?.sign_in_provider === "anonymous" ? "guest" : customerUid ? "account" : "unlinked_guest", createdAt: admin.firestore.FieldValue.serverTimestamp() });
     await orderRef.set({ tableReservationId: booking.bookingId, assignedWaiterName: booking.assignedWaiterName }, { merge: true });
   }
   if (customerUid) await saveCafeCustomerProfile(customerUid, { name: customerName, email, phone });
-  return { authorizationUrl: payment.data.authorization_url, reference, orderId: orderRef.id };
+  return { authorizationUrl: payment.data.authorization_url, reference, orderId: orderRef.id, queueNumber: queue.queueNumber };
 });
 
 async function verifyPaystackReference(reference) {
@@ -265,7 +288,7 @@ async function verifyPaystackReference(reference) {
     return { paid: false, refundRequested: refundResponse.ok && Boolean(refund.status) };
   }
   await settleOrderInventory(orderRef, true);
-  return { paid: true, orderId: orderRef.id };
+  return { paid: true, orderId: orderRef.id, queueNumber: order.data().queueNumber || "" };
 }
 
 async function initializeCafeOrderPayment(orderRef, order) {
@@ -336,7 +359,7 @@ exports.getCafeAccountActivity = onCall({ region: "us-central1", maxInstances: 2
   return {
     orders: orders.docs.map((doc) => {
       const data = doc.data();
-      return { id: doc.id, customerName: data.customerName || "", items: Array.isArray(data.items) ? data.items : [], estimatedTotal: Number(data.estimatedTotal) || 0, status: data.status || "pending", paymentStatus: data.paymentStatus || "pending", arrivalDate: data.arrivalDate || "", arrivalTime: data.arrivalTime || "", fulfillment: data.fulfillment || "pickup", createdAtMs: millis(data.createdAt) };
+      return { id: doc.id, queueNumber: data.queueNumber || "", customerName: data.customerName || "", items: Array.isArray(data.items) ? data.items : [], estimatedTotal: Number(data.estimatedTotal) || 0, status: data.status || "placed", paymentStatus: data.paymentStatus || "pending", arrivalDate: data.arrivalDate || "", arrivalTime: data.arrivalTime || "", fulfillment: data.fulfillment || "pickup", assignedChefName: data.assignedChefName || "", createdAtMs: millis(data.createdAt) };
     }).sort((a, b) => b.createdAtMs - a.createdAtMs),
     bookings: [...bookings.docs.map((doc) => ({ doc, collection: "functionBookings" })), ...catering.docs.map((doc) => ({ doc, collection: "cateringOrders" }))].map(({ doc, collection }) => {
       const data = doc.data();
@@ -349,8 +372,8 @@ exports.beginCafeGuestOrderClaim = onCall({ region: "us-central1", maxInstances:
   if (!hasAuth(request) || request.auth.token.firebase?.sign_in_provider !== "anonymous") throw new HttpsError("failed-precondition", "Start this transfer from the browser guest session that contains your orders.");
   const token = crypto.randomBytes(32).toString("base64url");
   const ticketId = crypto.createHash("sha256").update(token).digest("hex");
-  await firestore.collection("cafeGuestClaimTickets").doc(ticketId).set({ guestUid: request.auth.uid, expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + 10 * 60 * 1000), createdAt: admin.firestore.FieldValue.serverTimestamp() });
-  return { claimToken: token, expiresInSeconds: 600 };
+  await firestore.collection("cafeGuestClaimTickets").doc(ticketId).set({ guestUid: request.auth.uid, expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000), createdAt: admin.firestore.FieldValue.serverTimestamp() });
+  return { claimToken: token, expiresInSeconds: 86400 };
 });
 
 exports.claimCafeGuestOrderHistory = onCall({ region: "us-central1", maxInstances: 10 }, async (request) => {
@@ -607,8 +630,9 @@ exports.notifyWhatsAppMenuOrderStatus = onDocumentUpdated("menuOrders/{orderId}"
   let message = "";
   if (before.paymentStatus !== after.paymentStatus && after.paymentStatus === "paid") {
     message = `Paystack confirmed your Life Café payment of R${Number(after.estimatedTotal || 0).toFixed(2)}. Your order is with the team for ${after.arrivalDate} at ${after.arrivalTime}.`;
-  } else if (before.status !== after.status && ["confirmed", "completed", "cancelled"].includes(String(after.status || "")) && after.cancelledFrom !== "whatsapp") {
-    message = `Life Café updated your order (${event.params.orderId.slice(0, 8)}) to ${after.status}.`;
+  } else if (before.status !== after.status && ["preparing", "prepared", "ready", "served", "completed", "cancelled"].includes(String(after.status || "")) && after.cancelledFrom !== "whatsapp") {
+    const statusCopy = { preparing: "is being prepared", prepared: "has been prepared", ready: "is ready", served: "has been served", completed: "is complete", cancelled: "was cancelled" };
+    message = "Life Café update" + (after.queueNumber ? ` for ${after.queueNumber}` : "") + `: your order ${statusCopy[after.status] || after.status}.`;
   }
   if (message) await sendWhatsAppNotification(after.phone, message, after.whatsappLastInboundAtMs);
 });
@@ -848,7 +872,7 @@ async function handleWhatsAppGuestFlow(phone, text, lastInboundAtMs = Date.now()
       if (!initResponse.ok || !payment.status || !payment.data?.authorization_url) return "I couldn't start your secure payment just now. Your cart is saved in this chat; please try again in a few minutes or message *cancel* to restart.";
       const customerUid = await getLinkedCafeUid(phone);
       try {
-        await reserveInventoryAndCreateOrder(orderRef, session.items, { customerName: cleanString(session.name, 120), email: session.email, phone, notes: "Guest order via WhatsApp", items: session.items, estimatedTotal: totalCents / 100, status: "pending", paymentStatus: "pending", paymentReference: reference, paymentAuthorizationUrl: payment.data.authorization_url, paymentLinkCreatedAtMs: Date.now(), fulfillment, ...(deliveryAddress ? { deliveryAddress } : {}), arrivalDate: session.date, arrivalTime: session.time, guests: next.guests || session.guests || 1, source: "whatsapp", customerUid, ownerType: customerUid ? "account" : "guest", whatsappLastInboundAtMs: lastInboundAtMs, createdAt: admin.firestore.FieldValue.serverTimestamp() });
+        var queue = await reserveInventoryAndCreateOrder(orderRef, session.items, { customerName: cleanString(session.name, 120), email: session.email, phone, notes: "Guest order via WhatsApp", items: session.items, estimatedTotal: totalCents / 100, paymentStatus: "pending", paymentReference: reference, paymentAuthorizationUrl: payment.data.authorization_url, paymentLinkCreatedAtMs: Date.now(), fulfillment, ...(deliveryAddress ? { deliveryAddress } : {}), arrivalDate: session.date, arrivalTime: session.time, guests: next.guests || session.guests || 1, source: "whatsapp", customerUid, ownerType: customerUid ? "account" : "guest", whatsappLastInboundAtMs: lastInboundAtMs, createdAt: admin.firestore.FieldValue.serverTimestamp() });
       } catch (error) {
         if (error instanceof HttpsError && error.code === "failed-precondition") return error.message;
         throw error;
@@ -856,7 +880,7 @@ async function handleWhatsAppGuestFlow(phone, text, lastInboundAtMs = Date.now()
       let waiterMessage = "";
       if (fulfillment === "dine-in") { const booking = await createTableReservationWithWaiter({ name: cleanString(session.name, 120), email: session.email, phone, eventDate: session.date, eventTime: session.time, guests: next.guests || session.guests || 1, eventType: "Dine-in Order Reservation", notes: `Table reserved for order ${orderRef.id}.`, menuOrderId: orderRef.id, selectedPlatters: [], status: "pending", source: "whatsapp_order", customerUid, ownerType: customerUid ? "account" : "guest", whatsappLastInboundAtMs: lastInboundAtMs, createdAt: admin.firestore.FieldValue.serverTimestamp() }); await orderRef.set({ tableReservationId: booking.bookingId, assignedWaiterName: booking.assignedWaiterName }, { merge: true }); waiterMessage = booking.assignedWaiterName ? ` Your waiter is ${booking.assignedWaiterName}.` : " Life Café will assign your waiter."; }
       await ref.delete();
-      return `Your order total is R${(totalCents / 100).toFixed(2)}. Pay securely here: ${payment.data.authorization_url}\n\nWe’ll confirm your order once payment is received.${waiterMessage}`;
+      return `Your order ${queue.queueNumber} total is R${(totalCents / 100).toFixed(2)}. Pay securely here: ${payment.data.authorization_url}\n\nWe’ll confirm your order once payment is received.${waiterMessage}`;
     }
   }
   await ref.delete().catch(() => {});

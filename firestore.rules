@@ -392,8 +392,8 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && existing().status != 'completed'
         && existing().status != 'cancelled'
-        && incoming().status in ['pending', 'confirmed', 'completed', 'cancelled']
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+        && incoming().status in ['pending', 'placed', 'preparing', 'prepared', 'ready', 'served', 'confirmed', 'completed', 'cancelled']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedChefId', 'assignedChefName']);
     }
 
     // Catering orders use the booking form data shape but have their own queue.

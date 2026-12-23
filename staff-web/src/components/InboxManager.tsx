@@ -13,6 +13,7 @@ import {
   deleteEventRsvp,
   deleteFunctionBooking,
   deleteMenuOrder,
+  updateMenuOrderChef,
   updateContactMessageStatus,
   updateFunctionBookingStatus,
   updateFunctionBookingWaiter,
@@ -32,6 +33,7 @@ interface InboxManagerProps {
   messages: ContactMessageRecord[];
   rsvps: EventRsvpRecord[];
   waiters: StaffMemberRecord[];
+  chefs: StaffMemberRecord[];
   onRefresh: () => Promise<void>;
 }
 
@@ -41,6 +43,7 @@ export const InboxManager: React.FC<InboxManagerProps> = ({
   messages,
   rsvps,
   waiters,
+  chefs,
   onRefresh,
 }) => {
   const [subTab, setSubTab] = useState<'orders' | 'bookings' | 'messages' | 'rsvps'>(
@@ -93,18 +96,18 @@ export const InboxManager: React.FC<InboxManagerProps> = ({
             orders.map((order) => (
               <div
                 key={order.id}
-                className="bg-white border border-zinc-200 rounded-2xl p-5 shadow-2xs space-y-3"
+                className={`bg-white border rounded-2xl p-5 shadow-2xs space-y-3 ${order.paymentStatus === 'paid' ? 'border-emerald-300 ring-1 ring-emerald-100' : 'border-zinc-200'}`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-bold text-base text-zinc-900">{order.customerName}</h3>
+                    <h3 className="font-bold text-base text-zinc-900">{order.customerName}{order.queueNumber ? <span className="ml-2 rounded-md bg-zinc-900 px-2 py-1 align-middle font-mono text-[11px] text-white">{order.queueNumber}</span> : null}</h3>
                     <p className="text-xs text-zinc-600 font-mono flex items-center gap-1.5 mt-0.5">
                       <Phone className="w-3.5 h-3.5" />
                       {order.phone}
                     </p>
                     {order.email && <p className="text-xs text-zinc-600 mt-1">{order.email}</p>}
                     <p className="mt-1 text-[11px] font-semibold text-zinc-600">
-                      {order.paymentStatus === 'paid' ? 'Paid online' : order.paymentStatus === 'pending' ? 'Awaiting Paystack payment' : order.paymentStatus === 'refund_pending' ? 'Refund requested' : order.paymentStatus === 'paid_refund_review' ? 'Refund needs review' : 'Payment status unavailable'}
+                      {order.paymentStatus === 'paid' ? '✓ Paid online' : order.paymentStatus === 'pending' ? 'Awaiting Paystack payment' : order.paymentStatus === 'refund_pending' ? 'Refund requested' : order.paymentStatus === 'paid_refund_review' ? 'Refund needs review' : 'Payment status unavailable'}
                       {order.source === 'whatsapp' ? ' · WhatsApp guest' : ' · Website guest'}
                       {order.cancellationRequested ? ' · Cancellation requested, refund review needed' : ''}
                       {order.fulfillment ? ` · ${order.fulfillment === 'dine-in' ? 'Dine in' : order.fulfillment === 'delivery' ? 'Delivery' : 'Pickup'}` : ''}
@@ -129,9 +132,14 @@ export const InboxManager: React.FC<InboxManagerProps> = ({
                       }}
                       className="px-2.5 py-1.5 rounded-lg bg-zinc-100 border border-zinc-200 text-xs font-bold capitalize"
                     >
-                      <option value="pending">pending</option>
-                      <option value="confirmed" disabled={order.paymentStatus === 'pending'}>confirmed</option>
-                      <option value="completed" disabled={order.paymentStatus === 'pending'}>completed</option>
+                      <option value="pending">Pending payment</option>
+                      <option value="placed">Placed</option>
+                      <option value="preparing" disabled={order.paymentStatus !== 'paid'}>Preparing</option>
+                      <option value="prepared" disabled={order.paymentStatus !== 'paid'}>Prepared</option>
+                      <option value="ready" disabled={order.paymentStatus !== 'paid'}>Ready</option>
+                      <option value="served" disabled={order.paymentStatus !== 'paid' || order.fulfillment !== 'dine-in'}>Served</option>
+                      <option value="confirmed">Confirmed (legacy)</option>
+                      <option value="completed" disabled={order.paymentStatus !== 'paid'}>Completed</option>
                       <option value="cancelled">cancelled</option>
                     </select>
                     <button
@@ -144,6 +152,25 @@ export const InboxManager: React.FC<InboxManagerProps> = ({
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-semibold text-zinc-600">Kitchen:</span>
+                  <select
+                    aria-label={`Assign chef for ${order.customerName}`}
+                    value={order.assignedChefId || ''}
+                    onChange={async (event) => {
+                      const chef = chefs.find((member) => member.id === event.target.value);
+                      if (!chef) return;
+                      await updateMenuOrderChef(order.id, chef.id, chef.name);
+                      await onRefresh();
+                    }}
+                    className="rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-xs font-semibold text-zinc-800"
+                  >
+                    <option value="" disabled>{chefs.length ? 'Assign chef…' : 'No active chefs'}</option>
+                    {chefs.map((chef) => <option key={chef.id} value={chef.id}>{chef.name}</option>)}
+                  </select>
+                  {order.assignedChefName && <span className="text-zinc-500">Assigned to {order.assignedChefName}</span>}
                 </div>
 
                 <div className="bg-zinc-50 border border-zinc-100 rounded-xl p-3 space-y-1">

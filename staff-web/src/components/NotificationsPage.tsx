@@ -69,6 +69,7 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
         messages={messages}
         rsvps={rsvps}
         waiters={staffMembers.filter((member) => member.role === 'waiter' && member.isActive)}
+        chefs={staffMembers.filter((member) => member.role === 'chef' && member.isActive)}
         onRefresh={onRefresh}
       />
     </div>

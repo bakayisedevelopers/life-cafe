@@ -892,6 +892,7 @@ export async function listMenuOrders(): Promise<MenuOrderRecord[]> {
       const data = d.data();
       return {
         id: d.id,
+        queueNumber: String(data.queueNumber || ''),
         customerName: String(data.customerName || ''),
         phone: String(data.phone || ''),
         notes: String(data.notes || ''),
@@ -899,15 +900,24 @@ export async function listMenuOrders(): Promise<MenuOrderRecord[]> {
         estimatedTotal: Number(data.estimatedTotal) || 0,
         email: String(data.email || ''),
         paymentStatus: (data.paymentStatus as MenuOrderRecord['paymentStatus']) || 'not_recorded',
-        fulfillment: data.fulfillment === 'dine-in' ? 'dine-in' : data.fulfillment === 'delivery' ? 'delivery' : data.fulfillment === 'pickup' ? 'pickup' : undefined,
+        fulfillment: (data.fulfillment === 'dine-in' ? 'dine-in' : data.fulfillment === 'delivery' ? 'delivery' : data.fulfillment === 'pickup' ? 'pickup' : undefined) as MenuOrderRecord['fulfillment'],
         deliveryAddress: String(data.deliveryAddress || ''),
         arrivalDate: String(data.arrivalDate || ''),
         arrivalTime: String(data.arrivalTime || ''),
         source: String(data.source || 'website'),
         cancellationRequested: data.cancellationRequested === true,
-        status: (data.status as MenuOrderRecord['status']) || 'pending',
+        assignedChefId: String(data.assignedChefId || ''),
+        assignedChefName: String(data.assignedChefName || ''),
+        status: (data.status as MenuOrderRecord['status']) || 'placed',
         createdAt: data.createdAt,
       };
+    }).sort((a, b) => {
+      const time = (value: unknown) => {
+        if (typeof value !== 'object' || value === null || !('toMillis' in value)) return 0;
+        const toMillis = (value as { toMillis?: () => number }).toMillis;
+        return typeof toMillis === 'function' ? toMillis.call(value) : 0;
+      };
+      return Number(b.paymentStatus === 'paid') - Number(a.paymentStatus === 'paid') || time(b.createdAt) - time(a.createdAt);
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
@@ -923,6 +933,14 @@ export async function updateMenuOrderStatus(
     await updateDoc(doc(db, 'menuOrders', id), { status });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateMenuOrderChef(id: string, chefId: string, chefName: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'menuOrders', id), { assignedChefId: chefId, assignedChefName: chefName });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `menuOrders/${id}`);
   }
 }
 

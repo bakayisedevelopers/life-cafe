@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
+import { isSignInWithEmailLink, onAuthStateChanged, signInAnonymously, signInWithEmailLink, type User } from 'firebase/auth';
 import { auth, testConnection } from './firebase';
 import { Navbar } from './components/Navbar';
 import { ReelHome } from './components/ReelHome';
@@ -13,10 +13,25 @@ import { PaymentResult } from './components/PaymentResult';
 import { TableReservationModal } from './components/TableReservationModal';
 import { CafeAccountPanel } from './components/CafeAccountPanel';
 import { MenuItem, CoffeeDrink, OrderBasketItem } from './types';
+import { claimCafeGuestOrderHistory } from './firebase';
+
+const customerTabs = ['home', 'menu', 'drinks', 'venue', 'catering', 'about', 'contact', 'profile'] as const;
+type CustomerTab = (typeof customerTabs)[number];
+
+const getCustomerTabFromPath = (pathname: string): CustomerTab => {
+  const normalizedPath = pathname.replace(/\/+$/, '') || '/';
+  const segment = normalizedPath === '/' ? 'home' : normalizedPath.slice(1);
+  return customerTabs.includes(segment as CustomerTab) ? (segment as CustomerTab) : 'home';
+};
+
+const customerPathForTab = (tab: string) => `/${tab}`;
 
 export default function App() {
   if (window.location.pathname === '/payment-result') return <PaymentResult />;
-  const [activeTab, setActiveTab] = useState<string>('home');
+  const [activeTab, setActiveTab] = useState<string>(() => {
+    const tab = getCustomerTabFromPath(window.location.pathname);
+    return tab === 'profile' ? 'home' : tab;
+  });
   const [basket, setBasket] = useState<OrderBasketItem[]>(() => {
     try {
       const saved = sessionStorage.getItem('lifeCafeBasket');
@@ -25,8 +40,60 @@ export default function App() {
   });
   const [isBasketOpen, setIsBasketOpen] = useState<boolean>(false);
   const [isBookingOpen, setIsBookingOpen] = useState(false);
-  const [isAccountOpen, setIsAccountOpen] = useState(false);
+  const [isAccountOpen, setIsAccountOpen] = useState(() => getCustomerTabFromPath(window.location.pathname) === 'profile');
   const [customerUser, setCustomerUser] = useState<User | null>(null);
+
+  const navigateToTab = (tab: string) => {
+    if (customerTabs.includes(tab as CustomerTab)) {
+      const nextPath = customerPathForTab(tab);
+      if (window.location.pathname !== nextPath) window.history.pushState({}, '', nextPath);
+      if (tab === 'profile') {
+        setIsAccountOpen(true);
+      } else {
+        setIsAccountOpen(false);
+        setActiveTab(tab);
+      }
+    }
+  };
+
+  useEffect(() => {
+    const syncTabFromPath = () => {
+      const tab = getCustomerTabFromPath(window.location.pathname);
+      setIsAccountOpen(tab === 'profile');
+      if (tab !== 'profile') setActiveTab(tab);
+    };
+    window.addEventListener('popstate', syncTabFromPath);
+    return () => window.removeEventListener('popstate', syncTabFromPath);
+  }, []);
+
+  useEffect(() => {
+    if (!auth || !isSignInWithEmailLink(auth, window.location.href)) return;
+    let active = true;
+    const finishEmailLinkSignIn = async () => {
+      const params = new URLSearchParams(window.location.search);
+      const continueUrl = params.get('continueUrl');
+      let claimToken = params.get('guestClaim') || '';
+      if (continueUrl) {
+        try { claimToken ||= new URL(continueUrl).searchParams.get('guestClaim') || ''; } catch { /* Ignore malformed optional state. */ }
+      }
+      const email = localStorage.getItem('lifeCafeEmailLink') || window.prompt('Confirm the email address that received this Life Café sign-in link:') || '';
+      if (!email) return;
+      try {
+        await signInWithEmailLink(auth, email.trim(), window.location.href);
+        if (claimToken) await claimCafeGuestOrderHistory(claimToken);
+        localStorage.removeItem('lifeCafeEmailLink');
+        if (active) {
+          window.history.replaceState({}, '', '/profile');
+          setActiveTab('home');
+          setIsAccountOpen(true);
+        }
+      } catch (error) {
+        console.error('Email account link could not be completed:', error);
+      }
+    };
+    void finishEmailLinkSignIn();
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     testConnection();
@@ -38,7 +105,7 @@ export default function App() {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (!active) return;
       setCustomerUser(user);
-      if (!user) {
+      if (!user && !isSignInWithEmailLink(auth, window.location.href)) {
         try { await signInAnonymously(auth); }
         catch (error) { console.warn('Browser guest sign-in is unavailable:', error); }
       }
@@ -118,23 +185,23 @@ export default function App() {
         <main className="flex-1 min-h-0">
           <ReelHome
             mode={activeTab as 'home' | 'venue' | 'catering'}
-            onNavigate={setActiveTab}
+            onNavigate={navigateToTab}
             onAddToBasket={handleAddToBasket}
             basketCount={totalBasketCount}
             onOpenBasket={() => setIsBasketOpen(true)}
             onOpenBooking={() => setIsBookingOpen(true)}
-            onOpenAccount={() => setIsAccountOpen(true)}
+            onOpenAccount={() => navigateToTab('profile')}
           />
         </main>
       ) : (
         <>
           <Navbar
             activeTab={activeTab}
-            setActiveTab={setActiveTab}
+            setActiveTab={navigateToTab}
             basketCount={totalBasketCount}
             onOpenBasket={() => setIsBasketOpen(true)}
             onOpenBooking={() => setIsBookingOpen(true)}
-            onOpenAccount={() => setIsAccountOpen(true)}
+            onOpenAccount={() => navigateToTab('profile')}
           />
 
           <div className="flex-1 flex flex-col min-w-0">
@@ -150,7 +217,7 @@ export default function App() {
 
               {activeTab === 'about' && (
                 <AboutSection
-                  onNavigate={setActiveTab}
+                  onNavigate={navigateToTab}
                   onAddToBasket={handleAddToBasket}
                 />
               )}
@@ -158,7 +225,7 @@ export default function App() {
               {activeTab === 'contact' && <ContactSection />}
             </main>
 
-            <Footer onNavigate={setActiveTab} />
+            <Footer onNavigate={navigateToTab} />
           </div>
         </>
       )}
@@ -172,7 +239,7 @@ export default function App() {
         onClearBasket={handleClearBasket}
       />
       {isBookingOpen && <TableReservationModal onClose={() => setIsBookingOpen(false)} />}
-      {isAccountOpen && <CafeAccountPanel user={customerUser} onClose={() => setIsAccountOpen(false)} />}
+      {isAccountOpen && <CafeAccountPanel user={customerUser} onClose={() => navigateToTab('home')} />}
     </div>
   );
 }

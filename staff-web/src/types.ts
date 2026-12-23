@@ -99,6 +99,7 @@ export interface ServiceCatalogueRecord {
 
 export interface MenuOrderRecord {
   id: string;
+  queueNumber?: string;
   customerName: string;
   phone: string;
   notes: string;
@@ -119,7 +120,9 @@ export interface MenuOrderRecord {
   arrivalTime?: string;
   source?: 'website' | 'whatsapp' | string;
   cancellationRequested?: boolean;
-  status: 'pending' | 'confirmed' | 'completed' | 'cancelled';
+  assignedChefId?: string;
+  assignedChefName?: string;
+  status: 'pending' | 'placed' | 'preparing' | 'prepared' | 'ready' | 'served' | 'completed' | 'confirmed' | 'cancelled';
   createdAt?: unknown;
 }
 

@@ -51,6 +51,19 @@ import { PeoplePage } from './components/PeoplePage';
 import { ProfilePage } from './components/ProfilePage';
 import { VenuesPage } from './components/VenuesPage';
 
+const staffTabs: StaffTab[] = [
+  'home', 'menus', 'drinks', 'catering', 'venues', 'people', 'profile', 'notifications',
+];
+
+const getStaffTabFromPath = (pathname: string): StaffTab => {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  const segment = path === '/' ? 'home' : path.slice(1);
+  const normalizedSegment = segment === 'menu' ? 'menus' : segment === 'venue' ? 'venues' : segment;
+  return staffTabs.includes(normalizedSegment as StaffTab) ? (normalizedSegment as StaffTab) : 'home';
+};
+
+const staffPathForTab = (tab: StaffTab) => `/${tab}`;
+
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -58,8 +71,21 @@ export default function App() {
   const [accessRequest, setAccessRequest] = useState<StaffAccessRequestRecord | null>(null);
   const [profileTick, setProfileTick] = useState(0);
 
-  const [activeTab, setActiveTab] = useState<StaffTab>('home');
+  const [activeTab, setActiveTab] = useState<StaffTab>(() => getStaffTabFromPath(window.location.pathname));
   const [loadingData, setLoadingData] = useState(false);
+
+  const navigateToTab = (tab: StaffTab) => {
+    if (!staffTabs.includes(tab)) return;
+    const nextPath = staffPathForTab(tab);
+    if (window.location.pathname !== nextPath) window.history.pushState({}, '', nextPath);
+    setActiveTab(tab);
+  };
+
+  useEffect(() => {
+    const syncTabFromPath = () => setActiveTab(getStaffTabFromPath(window.location.pathname));
+    window.addEventListener('popstate', syncTabFromPath);
+    return () => window.removeEventListener('popstate', syncTabFromPath);
+  }, []);
 
   const [menuItems, setMenuItems] = useState<MenuItemRecord[]>([]);
   const [drinks, setDrinks] = useState<CoffeeDrinkRecord[]>([]);
@@ -202,7 +228,7 @@ export default function App() {
 
   const pendingRequests = staffAccessRequests.filter((r) => r.status === 'pending');
   const pendingNotificationsCount =
-    orders.filter((i) => i.status === 'pending').length +
+    orders.filter((i) => !['completed', 'cancelled'].includes(i.status)).length +
     bookings.filter((b) => b.status === 'pending').length +
     messages.filter((m) => m.status === 'unread').length +
     pendingRequests.length;
@@ -243,7 +269,7 @@ export default function App() {
           {desktopNavItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
-            return <button key={item.id} type="button" onClick={() => setActiveTab(item.id)} aria-current={active ? 'page' : undefined} className={`relative flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm transition-colors ${active ? 'bg-black text-white font-bold shadow-sm' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 font-medium'}`}><Icon className="h-4 w-4 shrink-0" /><span className="flex-1">{item.label}</span>{item.id === 'notifications' && pendingNotificationsCount > 0 && <span className={`min-w-5 rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold ${active ? 'bg-white text-black' : 'bg-red-600 text-white'}`}>{pendingNotificationsCount > 99 ? '99+' : pendingNotificationsCount}</span>}</button>;
+            return <button key={item.id} type="button" onClick={() => navigateToTab(item.id)} aria-current={active ? 'page' : undefined} className={`relative flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm transition-colors ${active ? 'bg-black text-white font-bold shadow-sm' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 font-medium'}`}><Icon className="h-4 w-4 shrink-0" /><span className="flex-1">{item.label}</span>{item.id === 'notifications' && pendingNotificationsCount > 0 && <span className={`min-w-5 rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold ${active ? 'bg-white text-black' : 'bg-red-600 text-white'}`}>{pendingNotificationsCount > 99 ? '99+' : pendingNotificationsCount}</span>}</button>;
           })}
         </nav>
         <div className="shrink-0 border-t border-zinc-200 p-4 flex items-center gap-3">
@@ -271,7 +297,7 @@ export default function App() {
 
         <button
           type="button"
-          onClick={() => setActiveTab('notifications')}
+          onClick={() => navigateToTab('notifications')}
           aria-label="Open notifications"
           className={`relative min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-colors shrink-0 ${
             activeTab === 'notifications'
@@ -312,7 +338,7 @@ export default function App() {
             loadingData={loadingData}
             onRefresh={loadAllData}
             onSeedStarter={handleSeedStarter}
-            onNavigate={setActiveTab}
+            onNavigate={navigateToTab}
           />
         )}
 
@@ -377,7 +403,7 @@ export default function App() {
             staffMembers={staffMembers}
             pendingRequests={pendingRequests}
             onRefresh={loadAllData}
-            onNavigate={setActiveTab}
+            onNavigate={navigateToTab}
           />
         )}
       </main>
@@ -397,7 +423,7 @@ export default function App() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => navigateToTab(item.id)}
                   aria-current={active ? 'page' : undefined}
                   className="flex flex-col items-center justify-center min-h-[44px] focus-visible:outline-none group"
                 >
@@ -425,7 +451,7 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => navigateToTab(item.id)}
                 aria-current={active ? 'page' : undefined}
                 className={`flex flex-col items-center justify-center gap-1 min-h-[44px] px-0.5 rounded-xl transition-colors ${
                   active

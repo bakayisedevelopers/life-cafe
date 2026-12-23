@@ -1188,7 +1188,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
 
       {/* Main visual browsing area */}
       <div className="relative z-10 w-full h-full flex items-center justify-center">
-        <div className="relative w-full h-full md:h-[94dvh] md:max-w-[480px] lg:w-[min(58vw,980px)] lg:max-w-none xl:w-[min(61vw,1120px)] xl:h-[88dvh] md:rounded-3xl md:border md:border-white/15 md:shadow-2xl overflow-hidden bg-black">
+        <div className="relative w-full h-full md:h-[94dvh] md:max-w-[480px] lg:w-[min(90vw,1100px)] lg:max-w-none xl:h-[88dvh] md:rounded-3xl md:border md:border-white/15 md:shadow-2xl overflow-hidden bg-black">
           {loading && feedItems.length === 0 ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-8 text-center bg-zinc-950">
               <LoaderCircle className="w-8 h-8 animate-spin text-amber-400" aria-label="Loading" role="status" />
@@ -1216,7 +1216,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
               {/* Scroll-Snap Media Track: ONLY Images & Videos Move on Swipe Up/Down */}
               <div
                 ref={scrollRef}
-                className="absolute inset-0 w-full h-full overflow-y-scroll overscroll-y-contain snap-y snap-mandatory no-scrollbar"
+                className="absolute inset-0 w-full h-full overflow-y-scroll overscroll-y-contain snap-y snap-mandatory no-scrollbar lg:w-[44%]"
               >
                 {feedItems.map((item, idx) => {
                   const isActive = idx === activeIndex;
@@ -1279,7 +1279,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
               </div>
 
               {activeItem && activeMediaItems.length > 1 && (
-                <div data-media-gallery={activeItem.id} className="absolute top-[4.6rem] left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/20 bg-black/55 px-2 py-1.5 shadow-lg backdrop-blur-md" aria-label="Item media gallery">
+                <div data-media-gallery={activeItem.id} className="absolute top-[4.6rem] left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/20 bg-black/55 px-2 py-1.5 shadow-lg backdrop-blur-md lg:left-[22%]" aria-label="Item media gallery">
                   <button type="button" onClick={() => setMediaIndexes((current) => ({ ...current, [activeItem.id]: (activeMediaIndex - 1 + activeMediaItems.length) % activeMediaItems.length }))} aria-label="Previous picture or video" className="grid h-8 w-8 place-items-center rounded-full text-white hover:bg-white/20"><ChevronUp className="h-4 w-4 -rotate-90" /></button>
                   <span className="min-w-[3.2rem] text-center font-mono text-xs font-bold text-white">{activeMediaIndex + 1} / {activeMediaItems.length}</span>
                   <button type="button" onClick={() => setMediaIndexes((current) => ({ ...current, [activeItem.id]: (activeMediaIndex + 1) % activeMediaItems.length }))} aria-label="Next picture or video" className="grid h-8 w-8 place-items-center rounded-full text-white hover:bg-white/20"><ChevronUp className="h-4 w-4 rotate-90" /></button>
@@ -1288,11 +1288,11 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
 
               {/* Stationary Top & Bottom Contrast Scrims */}
               <div
-                className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 via-black/25 to-transparent pointer-events-none z-10"
+                className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 via-black/25 to-transparent pointer-events-none z-10 lg:w-[44%]"
                 aria-hidden="true"
               />
               <div
-                className="absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black/95 via-black/65 to-transparent pointer-events-none z-10"
+                className="absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black/95 via-black/65 to-transparent pointer-events-none z-10 lg:w-[44%]"
                 aria-hidden="true"
               />
 
@@ -1301,7 +1301,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                 activeMedia?.type === 'video' &&
                 activeMedia.url &&
                 !videoErrorMap[`${activeItem.id}:${activeMediaIndex}`] && (
-                  <div className="absolute top-16 right-4 z-20 flex items-center gap-2">
+                  <div className="absolute top-16 right-4 z-20 flex items-center gap-2 lg:right-[calc(56%+1rem)]">
                     <button
                       onClick={() => handleToggleVideoPlay(activeItem.id)}
                       className="min-h-[40px] min-w-[40px] p-2 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition-colors"
@@ -1337,18 +1337,14 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                 return (
                   <div
                     ref={overlayRef}
-                    className="absolute inset-x-0 bottom-0 z-20 px-4 sm:px-5 pb-4 pt-6 flex flex-col gap-3 pointer-events-none"
+                    className="absolute inset-x-0 bottom-0 z-20 px-4 sm:px-5 pb-4 pt-6 flex flex-col gap-3 pointer-events-none lg:inset-0 lg:px-0 lg:py-0"
                   >
-                <div className="flex items-end justify-between gap-3">
+                <div className="flex items-end justify-between gap-3 lg:absolute lg:inset-y-0 lg:right-0 lg:w-[56%] lg:items-center lg:justify-center lg:bg-zinc-950/95 lg:px-8 lg:py-16 lg:backdrop-blur-md">
                   {/* Bottom-Left Column: Category, Name, Price, Description, Choices, CTA */}
-                  <div className="flex-1 min-w-0 space-y-2 pointer-events-auto">
+                  <div className="flex-1 min-w-0 space-y-2 pointer-events-auto lg:w-full lg:max-w-xl">
                     <div className="space-y-2 touch-none">
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-400">
                         <span>{activeItem.categoryLabel}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono tabular-nums text-zinc-300">
-                          {activeIndex + 1} / {feedItems.length}
-                        </span>
                       </div>
 
                       <h1 className="font-serif text-2xl sm:text-[28px] font-bold text-white leading-tight [text-wrap:balance]">
@@ -1467,7 +1463,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                   </div>
 
                   {/* Right Vertical Action Rail: Like, Share, Comment, Ask, WhatsApp */}
-                  <div className="shrink-0 flex flex-col items-center gap-2.5 pb-1 pointer-events-auto touch-none">
+                  <div className="shrink-0 flex flex-col items-center gap-2.5 pb-1 pointer-events-auto touch-none lg:absolute lg:left-[-3.5rem] lg:top-1/2 lg:-translate-y-1/2 lg:pb-0">
                     <button
                       onClick={() => handleToggleLike(activeItem.id)}
                       className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center gap-0.5 text-white hover:scale-105 transition-transform"
@@ -1536,7 +1532,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                 </div>
 
                 {/* Subtle bottom navigation links */}
-                <div className="flex items-center justify-center gap-3 text-xs text-zinc-300 pt-0.5 pointer-events-auto touch-none">
+                <div className="flex items-center justify-center gap-3 text-xs text-zinc-300 pt-0.5 pointer-events-auto touch-none lg:hidden">
                   {mode !== 'home' && (
                     <>
                       <button
@@ -1591,43 +1587,6 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
           )}
         </div>
 
-        {/* Desktop Up / Down Reel Controls */}
-        <div className="hidden md:flex flex-col items-center gap-3 ml-5">
-          <button
-            onClick={() => scrollToIndex(Math.max(0, activeIndex - 1))}
-            disabled={feedItems.length === 0 || activeIndex === 0}
-            className="min-h-[44px] min-w-[44px] p-2.5 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30 border border-white/15 text-white flex items-center justify-center transition-colors"
-            aria-label="Previous item"
-          >
-            <ChevronUp className="w-5 h-5" />
-          </button>
-
-          <div className="flex flex-col items-center gap-2 py-2">
-            {feedItems.map((item, idx) => (
-              <button
-                key={item.id}
-                onClick={() => scrollToIndex(idx)}
-                className={`w-2 rounded-full transition-all ${
-                  idx === activeIndex
-                    ? 'h-6 bg-white'
-                    : 'h-2 bg-white/35 hover:bg-white/60'
-                }`}
-                aria-label={`Jump to ${item.title}`}
-              />
-            ))}
-          </div>
-
-          <button
-            onClick={() =>
-              scrollToIndex(Math.min(feedItems.length - 1, activeIndex + 1))
-            }
-            disabled={feedItems.length === 0 || activeIndex >= feedItems.length - 1}
-            className="min-h-[44px] min-w-[44px] p-2.5 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30 border border-white/15 text-white flex items-center justify-center transition-colors"
-            aria-label="Next item"
-          >
-            <ChevronDown className="w-5 h-5" />
-          </button>
-        </div>
       </div>
 
       {/* Share Toast */}

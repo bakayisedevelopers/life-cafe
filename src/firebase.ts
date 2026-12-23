@@ -87,16 +87,16 @@ export type CafeOrderCheckout = {
   items: OrderBasketItem[];
 };
 
-export async function startCafeOrderCheckout(input: CafeOrderCheckout): Promise<{ authorizationUrl: string; reference: string }> {
+export async function startCafeOrderCheckout(input: CafeOrderCheckout): Promise<{ authorizationUrl: string; reference: string; orderId: string; queueNumber: string }> {
   if (!functions) throw new Error('Online checkout is not configured yet. Please contact Life Café to place your order.');
-  const checkout = httpsCallable<CafeOrderCheckout, { authorizationUrl: string; reference: string }>(functions, 'createCafeOrderCheckout');
+  const checkout = httpsCallable<CafeOrderCheckout, { authorizationUrl: string; reference: string; orderId: string; queueNumber: string }>(functions, 'createCafeOrderCheckout');
   const result = await checkout(input);
   return result.data;
 }
 
-export async function verifyCafePayment(reference: string): Promise<{ paid: boolean; orderId?: string }> {
+export async function verifyCafePayment(reference: string): Promise<{ paid: boolean; orderId?: string; queueNumber?: string }> {
   if (!functions) throw new Error('Payment verification is unavailable.');
-  const verify = httpsCallable<{ reference: string }, { paid: boolean; orderId?: string }>(functions, 'verifyCafePayment');
+  const verify = httpsCallable<{ reference: string }, { paid: boolean; orderId?: string; queueNumber?: string }>(functions, 'verifyCafePayment');
   const result = await verify({ reference });
   return result.data;
 }
@@ -112,7 +112,7 @@ async function callCafeFunction<Input, Output>(name: string, input: Input): Prom
 }
 
 export type CafeAccountActivity = {
-  orders: { id: string; items: { name: string; quantity: number }[]; estimatedTotal: number; status: string; paymentStatus: string; arrivalDate: string; arrivalTime: string; fulfillment: string; createdAtMs: number }[];
+  orders: { id: string; queueNumber: string; items: { name: string; quantity: number }[]; estimatedTotal: number; status: string; paymentStatus: string; arrivalDate: string; arrivalTime: string; fulfillment: string; assignedChefName: string; createdAtMs: number }[];
   bookings: { id: string; collection: string; eventType: string; eventDate: string; eventTime: string; guests: number; status: string; assignedWaiterName: string; createdAtMs: number }[];
 };
 

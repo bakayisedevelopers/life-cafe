@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
+import { sendSignInLinkToEmail } from 'firebase/auth';
 import { ShoppingBag, X, Trash2, Plus, Minus, Send, CheckCircle2, Coffee } from 'lucide-react';
 import { OrderBasketItem } from '../types';
 import { ZebraHeaderBorder } from './ZebraBorder';
-import { startCafeOrderCheckout } from '../firebase';
+import { auth, beginCafeGuestOrderClaim, startCafeOrderCheckout } from '../firebase';
 
 interface OrderDrawerProps {
   isOpen: boolean;
@@ -24,6 +25,7 @@ export const OrderDrawer: React.FC<OrderDrawerProps> = ({
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [attachToAccount, setAttachToAccount] = useState(false);
   const [contactInfo, setContactInfo] = useState({ name: '', email: '', phone: '', notes: '', date: '', time: '09:00', fulfillment: 'pickup' as 'pickup' | 'dine-in' | 'delivery', guests: 1, deliveryAddress: '' });
 
   if (!isOpen) return null;
@@ -47,6 +49,21 @@ export const OrderDrawer: React.FC<OrderDrawerProps> = ({
         arrivalTime: contactInfo.time,
         guests: contactInfo.guests,
       });
+      if (attachToAccount && auth?.currentUser?.isAnonymous) {
+        try {
+          const { claimToken } = await beginCafeGuestOrderClaim();
+          localStorage.setItem('lifeCafeEmailLink', contactInfo.email.trim().toLowerCase());
+          const claimUrl = new URL('/profile', window.location.origin);
+          claimUrl.searchParams.set('guestClaim', claimToken);
+          await sendSignInLinkToEmail(auth, contactInfo.email.trim(), {
+            url: claimUrl.toString(),
+            handleCodeInApp: true,
+          });
+        } catch (linkError) {
+          console.warn('Account link email could not be sent; continuing checkout as a guest.', linkError);
+          window.alert('We could not send the account link. Your order will continue as a guest order in this browser.');
+        }
+      }
       window.location.assign(checkout.authorizationUrl);
     } catch (err) {
       setErrorMsg(
@@ -194,6 +211,10 @@ export const OrderDrawer: React.FC<OrderDrawerProps> = ({
                     onChange={e => setContactInfo({ ...contactInfo, email: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs focus:outline-none focus:border-zinc-900"
                   />
+                  {auth?.currentUser?.isAnonymous && <label className="flex items-start gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-[11px] leading-relaxed text-zinc-700">
+                    <input type="checkbox" checked={attachToAccount} onChange={(event) => setAttachToAccount(event.target.checked)} className="mt-0.5 accent-zinc-900" />
+                    <span>Attach this order to the account for this email. We’ll send a secure email link so you can connect it without entering your password here.</span>
+                  </label>}
                   <div className="grid grid-cols-2 gap-2">
                     <label className="text-[11px] text-zinc-600">Order for
                       <select value={contactInfo.fulfillment} onChange={e => setContactInfo({ ...contactInfo, fulfillment: e.target.value as 'pickup' | 'dine-in' | 'delivery' })} className="mt-1 w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs">

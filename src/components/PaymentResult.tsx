@@ -4,6 +4,7 @@ import { verifyCafePayment } from '../firebase';
 
 export const PaymentResult: React.FC = () => {
   const [state, setState] = useState<'checking' | 'paid' | 'unpaid' | 'error'>('checking');
+  const [queueNumber, setQueueNumber] = useState('');
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -11,7 +12,10 @@ export const PaymentResult: React.FC = () => {
     if (!reference) { setState('unpaid'); return; }
     verifyCafePayment(reference)
       .then((result) => {
-        if (result.paid) sessionStorage.removeItem('lifeCafeBasket');
+        if (result.paid) {
+          sessionStorage.removeItem('lifeCafeBasket');
+          setQueueNumber(result.queueNumber || '');
+        }
         setState(result.paid ? 'paid' : 'unpaid');
       })
       .catch(() => setState('error'));
@@ -29,6 +33,7 @@ export const PaymentResult: React.FC = () => {
       {state === 'checking' ? <LoaderCircle className="w-12 h-12 animate-spin mx-auto text-zinc-700" /> : state === 'paid' ? <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-600" /> : <XCircle className="w-12 h-12 mx-auto text-amber-600" />}
       <h1 className="mt-5 text-2xl font-bold">{copy[0]}</h1>
       <p className="mt-2 text-sm leading-relaxed text-zinc-600">{copy[1]}</p>
+      {state === 'paid' && queueNumber && <p className="mt-4 rounded-xl bg-zinc-100 px-4 py-3 font-mono text-sm font-bold">Order number: {queueNumber}</p>}
       {state !== 'checking' && <button onClick={() => { window.location.href = '/'; }} className="mt-6 rounded-xl bg-zinc-900 px-5 py-3 text-sm font-bold text-white">Back to Life Café</button>}
       {(state === 'unpaid' || state === 'error') && <p className="mt-4 break-all text-[11px] text-zinc-500">Reference: {new URLSearchParams(window.location.search).get('reference') || new URLSearchParams(window.location.search).get('trxref') || 'not provided'}</p>}
     </section>
