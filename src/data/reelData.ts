@@ -87,7 +87,7 @@ export const REEL_FEED_ITEMS: ReelFeedItem[] = [
   {
     id: 'reel-dirty-chai',
     kind: 'drink',
-    categoryLabel: 'Signature Drinks',
+    categoryLabel: 'Drinks',
     title: 'Signature Dirty Chai Latte',
     description:
       'Authentic spiced masala chai infused with a double shot of 100% Arabica espresso and silky micro-foamed milk dusted with cinnamon.',
@@ -167,7 +167,7 @@ export const REEL_FEED_ITEMS: ReelFeedItem[] = [
   {
     id: 'reel-artisan-flat-white',
     kind: 'drink',
-    categoryLabel: 'Signature Drinks',
+    categoryLabel: 'Drinks',
     title: 'Artisan Flat White',
     description:
       'Double ristretto shot integrated with micro-textured velvety milk for a strong, silky-smooth coffee experience.',

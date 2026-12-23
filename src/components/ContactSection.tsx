@@ -217,7 +217,6 @@ export const ContactSection: React.FC = () => {
                       <option>General Inquiry</option>
                       <option>Booking Inquiry</option>
                       <option>Order Inquiry</option>
-                      <option>Table Reservation</option>
                       <option>Function & Catering</option>
                       <option>Coffee & Menu Questions</option>
                       <option>Feedback</option>

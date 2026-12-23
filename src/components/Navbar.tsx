@@ -6,7 +6,6 @@ import {
   Phone, 
   MapPin, 
   ShoppingBag, 
-  Calendar,
   Wifi,
   UserRound
 } from 'lucide-react';
@@ -20,7 +19,6 @@ interface NavbarProps {
   setActiveTab: (tab: string) => void;
   basketCount: number;
   onOpenBasket: () => void;
-  onOpenBooking: () => void;
   onOpenAccount: () => void;
 }
 
@@ -29,23 +27,15 @@ export const Navbar: React.FC<NavbarProps> = ({
   setActiveTab, 
   basketCount,
   onOpenBasket,
-  onOpenBooking,
   onOpenAccount,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const cafeIsOpen = useCafeOpenStatus();
 
   const primaryNavItems = [
-    { id: 'home', label: 'Home' },
-    { id: 'menu', label: 'Our Menu' },
-    { id: 'drinks', label: 'Signature Drinks' },
-    { id: 'about', label: 'About Us' },
-    { id: 'contact', label: 'Contact' },
-  ];
-
-  const otherServicesItems = [
-    { id: 'venue', label: 'Venue', subtitle: 'Private spaces, meetings & gatherings' },
-    { id: 'catering', label: 'Catering', subtitle: 'Gourmet platters & barista coffee bar' },
+    { id: 'home', label: 'Restaurant' },
+    { id: 'catering', label: 'Catering' },
+    { id: 'venue', label: 'Venue' },
   ];
 
   // Lock background scroll when overlay is open
@@ -105,9 +95,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button onClick={onOpenAccount} className="flex items-center gap-1.5 rounded-xl border border-zinc-300 px-2.5 py-2 text-xs font-bold text-zinc-800 hover:bg-zinc-100 sm:px-3" title="Account and order history">
                 <UserRound className="h-4 w-4" /><span className="hidden md:inline">Account</span>
               </button>
-              <button onClick={onOpenBooking} className="flex items-center gap-1.5 rounded-xl border border-zinc-300 px-2.5 py-2 text-xs font-bold text-zinc-800 hover:bg-zinc-100 sm:px-3" title="Reserve a table">
-                <Calendar className="h-4 w-4" /><span className="hidden md:inline">Reserve</span>
-              </button>
               {/* Cart Trigger */}
               <button
                 onClick={onOpenBasket}
@@ -142,7 +129,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
         <nav aria-label="Desktop navigation" className="hidden lg:flex items-center justify-center gap-1 border-t border-zinc-200/80 px-4 py-1.5">
-          {[...primaryNavItems, ...otherServicesItems].map((item) => <button key={item.id} type="button" onClick={() => handleNavClick(item.id)} aria-current={activeTab === item.id ? 'page' : undefined} className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${activeTab === item.id ? 'bg-black text-white' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950'}`}>{item.label}</button>)}
+          {primaryNavItems.map((item) => <button key={item.id} type="button" onClick={() => handleNavClick(item.id)} aria-current={activeTab === item.id || (item.id === 'home' && activeTab === 'menu') ? 'page' : undefined} className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${activeTab === item.id || (item.id === 'home' && activeTab === 'menu') ? 'bg-black text-white' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950'}`}>{item.label}</button>)}
         </nav>
       </header>
 
@@ -187,39 +174,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               })}
             </nav>
 
-            <div className="pt-4 border-t border-white/15 space-y-2.5 w-full">
-              <p className="px-1 text-[11px] font-mono text-amber-400 uppercase tracking-[0.2em] font-semibold">
-                Other Services
-              </p>
-              <div className="flex flex-col space-y-2">
-                {otherServicesItems.map((service) => {
-                  const isActive = activeTab === service.id;
-                  return (
-                    <button
-                      key={service.id}
-                      onClick={() => handleNavClick(service.id)}
-                      className={`w-full px-4 py-3 rounded-2xl text-left transition-all flex items-center justify-between gap-3 border ${
-                        isActive
-                          ? 'bg-white/15 border-white/25 text-white'
-                          : 'bg-white/8 hover:bg-white/15 border-white/10 text-zinc-100'
-                      }`}
-                    >
-                      <div>
-                        <p className="font-serif text-lg sm:text-xl text-white leading-tight">
-                          {service.label}
-                        </p>
-                        <p className="text-[11px] text-zinc-300 mt-0.5">
-                          {service.subtitle}
-                        </p>
-                      </div>
-                      {isActive && (
-                        <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
 
             <div className="pt-4 border-t border-white/15 w-full flex flex-col items-center gap-3 text-center">
               <button onClick={() => { setMobileMenuOpen(false); onOpenAccount(); }} className="w-full min-h-[46px] px-5 py-2.5 rounded-2xl border border-white/20 bg-white/10 hover:bg-white/20 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors">

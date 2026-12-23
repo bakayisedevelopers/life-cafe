@@ -3,24 +3,23 @@ import { isSignInWithEmailLink, onAuthStateChanged, signInAnonymously, signInWit
 import { auth, testConnection } from './firebase';
 import { Navbar } from './components/Navbar';
 import { ReelHome } from './components/ReelHome';
-import { MenuExplorer } from './components/MenuExplorer';
-import { DrinksSection } from './components/DrinksSection';
 import { AboutSection } from './components/AboutSection';
 import { ContactSection } from './components/ContactSection';
+import { PoliciesPage } from './components/PoliciesPage';
 import { Footer } from './components/Footer';
 import { OrderDrawer } from './components/OrderDrawer';
 import { PaymentResult } from './components/PaymentResult';
-import { TableReservationModal } from './components/TableReservationModal';
 import { CafeAccountPanel } from './components/CafeAccountPanel';
 import { MenuItem, CoffeeDrink, OrderBasketItem } from './types';
 import { claimCafeGuestOrderHistory } from './firebase';
 
-const customerTabs = ['home', 'menu', 'drinks', 'venue', 'catering', 'about', 'contact', 'profile'] as const;
+const customerTabs = ['home', 'menu', 'venue', 'catering', 'about', 'contact', 'policies', 'profile'] as const;
 type CustomerTab = (typeof customerTabs)[number];
 
 const getCustomerTabFromPath = (pathname: string): CustomerTab => {
   const normalizedPath = pathname.replace(/\/+$/, '') || '/';
   const segment = normalizedPath === '/' ? 'home' : normalizedPath.slice(1);
+  if (segment === 'menu' || segment === 'drinks') return 'home';
   return customerTabs.includes(segment as CustomerTab) ? (segment as CustomerTab) : 'home';
 };
 
@@ -39,11 +38,11 @@ export default function App() {
     } catch { return []; }
   });
   const [isBasketOpen, setIsBasketOpen] = useState<boolean>(false);
-  const [isBookingOpen, setIsBookingOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(() => getCustomerTabFromPath(window.location.pathname) === 'profile');
   const [customerUser, setCustomerUser] = useState<User | null>(null);
 
   const navigateToTab = (tab: string) => {
+    if (tab === 'drinks') tab = 'home';
     if (customerTabs.includes(tab as CustomerTab)) {
       const nextPath = customerPathForTab(tab);
       if (window.location.pathname !== nextPath) window.history.pushState({}, '', nextPath);
@@ -189,7 +188,6 @@ export default function App() {
             onAddToBasket={handleAddToBasket}
             basketCount={totalBasketCount}
             onOpenBasket={() => setIsBasketOpen(true)}
-            onOpenBooking={() => setIsBookingOpen(true)}
             onOpenAccount={() => navigateToTab('profile')}
           />
         </main>
@@ -200,21 +198,11 @@ export default function App() {
             setActiveTab={navigateToTab}
             basketCount={totalBasketCount}
             onOpenBasket={() => setIsBasketOpen(true)}
-            onOpenBooking={() => setIsBookingOpen(true)}
             onOpenAccount={() => navigateToTab('profile')}
           />
 
           <div className="flex-1 flex flex-col min-w-0">
             <main className="flex-1">
-              {activeTab === 'menu' && (
-                <MenuExplorer onAddToBasket={handleAddToBasket} />
-              )}
-
-              {activeTab === 'drinks' && (
-                <DrinksSection onAddToBasket={handleAddToBasket} />
-              )}
-
-
               {activeTab === 'about' && (
                 <AboutSection
                   onNavigate={navigateToTab}
@@ -223,6 +211,7 @@ export default function App() {
               )}
 
               {activeTab === 'contact' && <ContactSection />}
+              {activeTab === 'policies' && <PoliciesPage />}
             </main>
 
             <Footer onNavigate={navigateToTab} />
@@ -238,7 +227,6 @@ export default function App() {
         onRemoveItem={handleRemoveItem}
         onClearBasket={handleClearBasket}
       />
-      {isBookingOpen && <TableReservationModal onClose={() => setIsBookingOpen(false)} />}
       {isAccountOpen && <CafeAccountPanel user={customerUser} onClose={() => navigateToTab('home')} />}
     </div>
   );

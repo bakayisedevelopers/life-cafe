@@ -2,6 +2,7 @@ import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAnalytics, isSupported } from 'firebase/analytics';
 import { getAuth, type Auth } from 'firebase/auth';
 import { getFunctions, httpsCallable, type Functions } from 'firebase/functions';
+import { AgentPlatformBackend, getAI, getGenerativeModel, SchemaType, type FunctionDeclaration } from 'firebase/ai';
 import {
   addDoc,
   collection,
@@ -141,6 +142,59 @@ export async function createCafeTableReservation(input: { name: string; email?: 
   const reserve = httpsCallable<typeof input, { bookingId: string; assignedWaiterName: string }>(functions, 'createCafeTableReservation');
   const result = await reserve(input);
   return result.data;
+}
+
+export type CafeAssistantAvailabilityInput = {
+  kind: 'table' | 'venue';
+  itemId?: string;
+  date: string;
+  time: string;
+  guests: number;
+};
+
+export async function checkCafeReelAvailability(input: CafeAssistantAvailabilityInput): Promise<{ available: boolean; message: string; options?: string[] }> {
+  return callCafeFunction<CafeAssistantAvailabilityInput, { available: boolean; message: string; options?: string[] }>('checkCafeReelAvailability', input);
+}
+
+export async function askCafeAssistant(input: {
+  question: string;
+  item: { title: string; category: string; description: string; price?: number; priceUnit?: string; choices?: { label: string; priceDelta?: number }[] };
+  history: { role: 'user' | 'model'; text: string }[];
+}): Promise<string> {
+  if (!app) throw new Error('The Life Café assistant is unavailable right now.');
+  const ai = getAI(app, { backend: new AgentPlatformBackend('us-central1') });
+  const availabilityTool: FunctionDeclaration = {
+    name: 'checkCafeAvailability',
+    description: 'Check live table or venue availability for a requested date, time, and guest count. Use this before claiming that a table or venue is available.',
+    parameters: {
+      type: SchemaType.OBJECT,
+      properties: {
+        kind: { type: SchemaType.STRING, enum: ['table', 'venue'] },
+        itemId: { type: SchemaType.STRING, description: 'Optional selected venue catalogue item id.' },
+        date: { type: SchemaType.STRING, description: 'Requested date in YYYY-MM-DD format.' },
+        time: { type: SchemaType.STRING, description: 'Requested local time in HH:MM 24 hour format.' },
+        guests: { type: SchemaType.INTEGER, minimum: 1, maximum: 60 },
+      },
+      required: ['kind', 'date', 'time', 'guests'],
+    },
+    functionReference: async (args: Record<string, unknown>) => checkCafeReelAvailability({
+      kind: args.kind === 'venue' ? 'venue' : 'table',
+      itemId: typeof args.itemId === 'string' ? args.itemId : undefined,
+      date: String(args.date || ''),
+      time: String(args.time || ''),
+      guests: Number(args.guests) || 1,
+    }),
+  };
+  const model = getGenerativeModel(ai, {
+    model: 'gemini-3.5-flash-lite',
+    systemInstruction: `You are the Life Café customer assistant in Witbank, South Africa. Answer in a warm, concise way using only the selected catalogue item, the supplied policies, and live availability tool results. Never invent allergens, prices, stock, payment status, or availability. Explain that online orders use Paystack card payment. If the guest asks whether a table or venue is available for a date/time, call checkCafeAvailability and report its result. Ask for a date, time, and guest count when those are missing. Selected item context: ${JSON.stringify(input.item)}. Payment policy: online checkout is confirmed after successful Paystack payment. Venue and catering requests need team confirmation.`,
+    tools: [{ functionDeclarations: [availabilityTool] }],
+  });
+  const chat = model.startChat({
+    history: input.history.slice(-12).map((message) => ({ role: message.role, parts: [{ type: 'text' as const, text: message.text }] })),
+  });
+  const result = await chat.sendMessage(input.question.slice(0, 1000));
+  return result.response.text().trim() || 'I can help with that. Could you share a little more detail?';
 }
 
 // In-memory fallback store when Firebase is not configured

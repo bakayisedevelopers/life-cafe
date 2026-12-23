@@ -1,11 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  Coffee, 
   MapPin, 
   Clock, 
-  ArrowRight, 
   Sparkles, 
-  Utensils, 
   ChevronRight,
   ChevronLeft,
   Percent,
@@ -424,23 +421,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate, onAddToBas
 
         {/* 3. Action Buttons Section (Below the Slideshow) */}
         <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 pt-2">
-          <button
-            onClick={() => onNavigate('menu')}
-            className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-black text-white font-extrabold text-sm shadow-lg hover:bg-zinc-800 transition-all transform hover:-translate-y-0.5 flex items-center justify-center gap-2"
-          >
-            <Utensils className="w-4 h-4" />
-            Explore Full Menu
-            <ArrowRight className="w-4 h-4" />
-          </button>
-
-          <button
-            onClick={() => onNavigate('drinks')}
-            className="w-full sm:w-auto px-5 py-3.5 rounded-xl bg-white border border-zinc-300 text-zinc-900 font-bold text-sm hover:bg-zinc-100 transition-all flex items-center justify-center gap-2 shadow-xs"
-          >
-            <Coffee className="w-4 h-4 text-zinc-900" />
-            Signature Coffee
-          </button>
-
           <button
             onClick={() => onNavigate('venue')}
             className="w-full sm:w-auto px-5 py-3.5 rounded-xl bg-black text-white font-extrabold text-sm hover:bg-zinc-800 transition-all flex items-center justify-center gap-1.5 shadow-xs"

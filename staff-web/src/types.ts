@@ -6,7 +6,19 @@ export type StaffTab =
   | 'venues'
   | 'people'
   | 'profile'
-  | 'notifications';
+  | 'notifications'
+  | 'tables';
+
+export interface CafeTableRecord {
+  id: string;
+  name: string;
+  capacity: number;
+  status: 'open' | 'occupied';
+  isActive: boolean;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
 
 export type MenuCategory =
   | 'breakfast'

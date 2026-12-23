@@ -42,18 +42,13 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             </div>
           </div>
 
-          {/* Quick Navigation Links */}
+          {/* Policy and background links */}
           <div className="lg:col-span-3 space-y-3">
-            <h4 className="text-xs font-mono uppercase font-black text-zinc-900 tracking-wider">Quick Navigation</h4>
+            <h4 className="text-xs font-mono uppercase font-black text-zinc-900 tracking-wider">More</h4>
             <ul className="space-y-2 text-xs font-sans">
               {[
-                { id: 'home', label: 'Home' },
-                { id: 'menu', label: 'Our Full Menu & Prices' },
-                { id: 'drinks', label: 'Signature Dirty Chai & Drinks' },
-                { id: 'venue', label: 'Venue' },
-                { id: 'catering', label: 'Catering' },
-                { id: 'about', label: 'About Us & Heart' },
-                { id: 'contact', label: 'Contact & Directions' },
+                { id: 'about', label: 'About' },
+                { id: 'policies', label: 'Policies' },
               ].map(link => (
                 <li key={link.id}>
                   <button

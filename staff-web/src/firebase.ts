@@ -48,6 +48,7 @@ import type {
   StaffMemberRecord,
   StaffRole,
   CafeMediaItem,
+  CafeTableRecord,
 } from './types';
 
 export const BOOTSTRAPPED_OWNER_EMAIL = 'bakayise.developers@gmail.com';
@@ -1245,6 +1246,65 @@ export async function listStaffMembers(): Promise<StaffMemberRecord[]> {
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function listCafeTables(): Promise<CafeTableRecord[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'cafeTables'), orderBy('createdAt', 'desc'), limit(200)));
+    return snap.docs.map((item) => {
+      const data = item.data();
+      return {
+        id: item.id,
+        name: String(data.name || ''),
+        capacity: Math.max(1, Number(data.capacity) || 1),
+        status: data.status === 'occupied' ? 'occupied' : 'open',
+        isActive: data.isActive !== false,
+        createdBy: String(data.createdBy || ''),
+        createdAt: data.createdAt,
+        updatedAt: data.updatedAt,
+      };
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'cafeTables');
+  }
+}
+
+export async function createCafeTable(input: { name: string; capacity: number }): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  const name = input.name.trim().slice(0, 60);
+  const capacity = Math.round(Number(input.capacity));
+  if (!uid) throw new Error('You must be signed in.');
+  if (!name || !Number.isInteger(capacity) || capacity < 1 || capacity > 60) throw new Error('Enter a table name and a capacity from 1 to 60.');
+  const id = makeDocId('table', name);
+  try {
+    await setDoc(doc(db, 'cafeTables', id), {
+      name,
+      capacity,
+      status: 'open',
+      isActive: true,
+      createdBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `cafeTables/${id}`);
+  }
+}
+
+export async function setCafeTableStatus(id: string, status: CafeTableRecord['status']): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'cafeTables', id), { status, updatedAt: serverTimestamp() });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `cafeTables/${id}`);
+  }
+}
+
+export async function deleteCafeTable(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'cafeTables', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `cafeTables/${id}`);
   }
 }
 

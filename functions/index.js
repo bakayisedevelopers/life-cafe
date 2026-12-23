@@ -260,13 +260,16 @@ exports.createCafeOrderCheckout = onCall({ region: "us-central1", maxInstances: 
     throw new HttpsError("unavailable", "Could not start secure payment. Please try again.");
   }
   const customerUid = request.auth?.uid || "";
-  const queue = await reserveInventoryAndCreateOrder(orderRef, items, { customerName, email, phone, notes, items, estimatedTotal: total / 100, paymentStatus: "pending", paymentReference: reference, paymentAuthorizationUrl: payment.data.authorization_url, paymentLinkCreatedAtMs: Date.now(), fulfillment, ...(deliveryAddress ? { deliveryAddress } : {}), arrivalDate, arrivalTime, guests, source: "website", customerUid, ownerType: request.auth?.token.firebase?.sign_in_provider === "anonymous" ? "guest" : customerUid ? "account" : "unlinked_guest", createdAt: admin.firestore.FieldValue.serverTimestamp() });
-  if (fulfillment === "dine-in") {
-    const booking = await createTableReservationWithWaiter({ name: customerName, email, phone, eventDate: arrivalDate, eventTime: arrivalTime, guests, eventType: "Dine-in Order Reservation", notes: `Table reserved for order ${orderRef.id}. ${notes}`.trim(), menuOrderId: orderRef.id, selectedPlatters: [], status: "pending", source: "website_order", customerUid, ownerType: request.auth?.token.firebase?.sign_in_provider === "anonymous" ? "guest" : customerUid ? "account" : "unlinked_guest", createdAt: admin.firestore.FieldValue.serverTimestamp() });
-    await orderRef.set({ tableReservationId: booking.bookingId, assignedWaiterName: booking.assignedWaiterName }, { merge: true });
+  let tableBooking = null;
+  try {
+    if (fulfillment === "dine-in") tableBooking = await createTableReservationWithWaiter({ name: customerName, email, phone, eventDate: arrivalDate, eventTime: arrivalTime, guests, eventType: "Dine-in Order Reservation", notes: `Table reserved for order ${orderRef.id}. ${notes}`.trim(), menuOrderId: orderRef.id, selectedPlatters: [], status: "pending", source: "website_order", customerUid, ownerType: request.auth?.token.firebase?.sign_in_provider === "anonymous" ? "guest" : customerUid ? "account" : "unlinked_guest", createdAt: admin.firestore.FieldValue.serverTimestamp() });
+    const queue = await reserveInventoryAndCreateOrder(orderRef, items, { customerName, email, phone, notes, items, estimatedTotal: total / 100, paymentStatus: "pending", paymentReference: reference, paymentAuthorizationUrl: payment.data.authorization_url, paymentLinkCreatedAtMs: Date.now(), fulfillment, ...(deliveryAddress ? { deliveryAddress } : {}), arrivalDate, arrivalTime, guests, ...(tableBooking ? { tableReservationId: tableBooking.bookingId, tableId: tableBooking.tableId, tableName: tableBooking.tableName, assignedWaiterName: tableBooking.assignedWaiterName } : {}), source: "website", customerUid, ownerType: request.auth?.token.firebase?.sign_in_provider === "anonymous" ? "guest" : customerUid ? "account" : "unlinked_guest", createdAt: admin.firestore.FieldValue.serverTimestamp() });
+    if (customerUid) await saveCafeCustomerProfile(customerUid, { name: customerName, email, phone });
+    return { authorizationUrl: payment.data.authorization_url, reference, orderId: orderRef.id, queueNumber: queue.queueNumber };
+  } catch (error) {
+    if (tableBooking?.bookingId) await firestore.collection("functionBookings").doc(tableBooking.bookingId).delete().catch(() => {});
+    throw error;
   }
-  if (customerUid) await saveCafeCustomerProfile(customerUid, { name: customerName, email, phone });
-  return { authorizationUrl: payment.data.authorization_url, reference, orderId: orderRef.id, queueNumber: queue.queueNumber };
 });
 
 async function verifyPaystackReference(reference) {
@@ -454,15 +457,31 @@ exports.completeCafeWhatsAppAccountLink = onCall({ region: "us-central1", maxIns
 async function createTableReservationWithWaiter(booking) {
   const bookingRef = firestore.collection("functionBookings").doc();
   let assignedWaiterName = "";
+  let assignedTableName = "";
+  let assignedTableId = "";
   await firestore.runTransaction(async (transaction) => {
     const roster = await transaction.get(firestore.collection("staffMembers").where("role", "==", "waiter"));
+    const tableSnapshot = await transaction.get(firestore.collection("cafeTables").where("isActive", "==", true));
+    const sameDayBookings = await transaction.get(firestore.collection("functionBookings").where("eventDate", "==", booking.eventDate));
     const available = roster.docs.filter((waiter) => waiter.data().isActive === true);
+    const toMinutes = (time) => { const [hours, minutes] = String(time || "").split(":").map(Number); return hours * 60 + minutes; };
+    const requestedMinutes = toMinutes(booking.eventTime);
+    const reserved = sameDayBookings.docs.filter((doc) => doc.data().status !== "cancelled" && doc.data().tableId && Math.abs(toMinutes(doc.data().eventTime) - requestedMinutes) < 120).map((doc) => doc.data().tableId);
+    const table = tableSnapshot.docs
+      .filter((doc) => doc.data().status !== "occupied" && Number(doc.data().capacity) >= Number(booking.guests || 1) && !reserved.includes(doc.id))
+      .sort((a, b) => Number(a.data().capacity) - Number(b.data().capacity) || String(a.data().name).localeCompare(String(b.data().name)))[0];
+    if (!table) throw new HttpsError("failed-precondition", "No open table fits your party at that time. Please choose another time or contact Life Café.");
+    assignedTableId = table.id;
+    assignedTableName = cleanString(table.data().name, 60);
     const stats = await Promise.all(available.map(async (waiter) => ({ waiter, ref: firestore.collection("waiterAssignmentStats").doc(waiter.id), snap: await transaction.get(firestore.collection("waiterAssignmentStats").doc(waiter.id)) })));
     stats.sort((a, b) => (Number(a.snap.data()?.reservationCount) || 0) - (Number(b.snap.data()?.reservationCount) || 0) || a.waiter.id.localeCompare(b.waiter.id));
     const chosen = stats[0];
     assignedWaiterName = chosen ? cleanString(chosen.waiter.data().name, 120) : "";
     const record = {
       ...booking,
+      tableId: assignedTableId,
+      tableName: assignedTableName,
+      tableStatus: "reserved",
       ...(chosen ? {
         assignedWaiterId: chosen.waiter.id,
         assignedWaiterName,
@@ -471,13 +490,44 @@ async function createTableReservationWithWaiter(booking) {
       assignmentMethod: "balanced_active_waiters",
     };
     transaction.set(bookingRef, record);
+    // Touch the chosen table in the transaction so concurrent checkouts contend on the same doc.
+    // A retried transaction sees the first reservation and chooses another table or rejects.
+    transaction.update(table.ref, { lastReservedAt: admin.firestore.FieldValue.serverTimestamp() });
     if (chosen) transaction.set(chosen.ref, {
       reservationCount: (Number(chosen.snap.data()?.reservationCount) || 0) + 1,
       lastReservationAssignedAt: admin.firestore.FieldValue.serverTimestamp(),
     }, { merge: true });
   });
-  return { bookingId: bookingRef.id, assignedWaiterName };
+  return { bookingId: bookingRef.id, assignedWaiterName, tableId: assignedTableId, tableName: assignedTableName };
 }
+
+exports.checkCafeReelAvailability = onCall({ region: "us-central1", maxInstances: 20 }, async (request) => {
+  const data = request.data || {};
+  const kind = data.kind === "venue" ? "venue" : "table";
+  const date = cleanString(data.date, 10);
+  const time = cleanString(data.time, 5);
+  const guests = Math.max(1, Math.min(60, Math.round(Number(data.guests) || 1)));
+  const itemId = cleanString(data.itemId, 128);
+  if (!isValidVisitDate(date) || !isValidVisitTime(time)) throw new HttpsError("invalid-argument", "Choose a valid future date and time.");
+  if (kind === "venue") {
+    const item = itemId ? await firestore.collection("serviceCatalogues").doc(itemId).get() : null;
+    if (item && (!item.exists || item.data().serviceType !== "venue" || item.data().isActive !== true)) return { available: false, message: "This venue listing is no longer available." };
+    const bookings = await firestore.collection("functionBookings").where("eventDate", "==", date).get();
+    const conflict = bookings.docs.some((doc) => doc.data().status !== "cancelled" && String(doc.data().eventType || "").toLowerCase().includes("venue") && (!itemId || doc.data().serviceId === itemId));
+    return { available: !conflict, message: conflict ? "A venue booking already exists on that date. Please ask the team about another date." : "No matching venue booking is recorded for that date. The Life Café team must confirm the request." };
+  }
+  const [tables, bookings] = await Promise.all([
+    firestore.collection("cafeTables").where("isActive", "==", true).get(),
+    firestore.collection("functionBookings").where("eventDate", "==", date).get(),
+  ]);
+  const toMinutes = (value) => { const [hours, minutes] = String(value || "").split(":").map(Number); return hours * 60 + minutes; };
+  const requestedMinutes = toMinutes(time);
+  const reserved = bookings.docs.filter((doc) => doc.data().status !== "cancelled" && doc.data().tableId && Math.abs(toMinutes(doc.data().eventTime) - requestedMinutes) < 120).map((doc) => doc.data().tableId);
+  const available = tables.docs.filter((doc) => doc.data().status !== "occupied" && Number(doc.data().capacity) >= guests && !reserved.includes(doc.id)).sort((a, b) => Number(a.data().capacity) - Number(b.data().capacity));
+  return available.length
+    ? { available: true, message: `There is an open table for ${guests} guest${guests === 1 ? "" : "s"} at ${time}.`, options: available.slice(0, 5).map((doc) => `${cleanString(doc.data().name, 60)} (seats ${doc.data().capacity})`) }
+    : { available: false, message: `No open table currently fits ${guests} guest${guests === 1 ? "" : "s"} at ${time}. Please choose another time or contact Life Café.` };
+});
 
 exports.createCafeTableReservation = onCall({ region: "us-central1", maxInstances: 20 }, async (request) => {
   const data = request.data || {};
@@ -791,7 +841,7 @@ async function handleWhatsAppGuestFlow(phone, text, lastInboundAtMs = Date.now()
       const customerUid = await getLinkedCafeUid(phone);
       const booking = await createTableReservationWithWaiter({ name: cleanString(session.name, 120) || "WhatsApp Guest", email: "", phone, eventDate: session.date, eventTime: session.time, guests, eventType: "Table Reservation", notes: "Guest table reservation via WhatsApp. Please confirm availability.", selectedPlatters: [], status: "pending", source: "whatsapp", customerUid, ownerType: customerUid ? "account" : "guest", whatsappLastInboundAtMs: lastInboundAtMs, createdAt: admin.firestore.FieldValue.serverTimestamp() });
       await ref.delete();
-      return `Thanks ${cleanString(session.name, 80)}. Your table request for ${guests} guest(s) on ${session.date} at ${session.time} is in. ${booking.assignedWaiterName ? `Your waiter is ${booking.assignedWaiterName}.` : "Life Café will confirm the assigned waiter."} Reference: ${booking.bookingId.slice(0, 8)}.`;
+      return `Thanks ${cleanString(session.name, 80)}. Your table request for ${guests} guest(s) on ${session.date} at ${session.time} is in. Table: ${booking.tableName}. ${booking.assignedWaiterName ? `Your waiter is ${booking.assignedWaiterName}.` : "Life Café will assign your waiter."} Reference: ${booking.bookingId.slice(0, 8)}.`;
     }
   }
   if (session.flow === "order") {
@@ -883,7 +933,7 @@ async function handleWhatsAppGuestFlow(phone, text, lastInboundAtMs = Date.now()
         throw error;
       }
       let waiterMessage = "";
-      if (fulfillment === "dine-in") { const booking = await createTableReservationWithWaiter({ name: cleanString(session.name, 120), email: session.email, phone, eventDate: session.date, eventTime: session.time, guests: next.guests || session.guests || 1, eventType: "Dine-in Order Reservation", notes: `Table reserved for order ${orderRef.id}.`, menuOrderId: orderRef.id, selectedPlatters: [], status: "pending", source: "whatsapp_order", customerUid, ownerType: customerUid ? "account" : "guest", whatsappLastInboundAtMs: lastInboundAtMs, createdAt: admin.firestore.FieldValue.serverTimestamp() }); await orderRef.set({ tableReservationId: booking.bookingId, assignedWaiterName: booking.assignedWaiterName }, { merge: true }); waiterMessage = booking.assignedWaiterName ? ` Your waiter is ${booking.assignedWaiterName}.` : " Life Café will assign your waiter."; }
+      if (fulfillment === "dine-in") { const booking = await createTableReservationWithWaiter({ name: cleanString(session.name, 120), email: session.email, phone, eventDate: session.date, eventTime: session.time, guests: next.guests || session.guests || 1, eventType: "Dine-in Order Reservation", notes: `Table reserved for order ${orderRef.id}.`, menuOrderId: orderRef.id, selectedPlatters: [], status: "pending", source: "whatsapp_order", customerUid, ownerType: customerUid ? "account" : "guest", whatsappLastInboundAtMs: lastInboundAtMs, createdAt: admin.firestore.FieldValue.serverTimestamp() }); await orderRef.set({ tableReservationId: booking.bookingId, tableId: booking.tableId, tableName: booking.tableName, assignedWaiterName: booking.assignedWaiterName }, { merge: true }); waiterMessage = ` Table ${booking.tableName} is assigned.` + (booking.assignedWaiterName ? ` Your waiter is ${booking.assignedWaiterName}.` : " Life Café will assign your waiter."); }
       await ref.delete();
       return `Your order ${queue.queueNumber} total is R${(totalCents / 100).toFixed(2)}. Pay securely here: ${payment.data.authorization_url}\n\nWe’ll confirm your order once payment is received.${waiterMessage}`;
     }

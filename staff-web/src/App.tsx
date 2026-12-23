@@ -7,6 +7,7 @@ import {
   Home,
   UserCircle2,
   Users,
+  Armchair,
   Utensils,
   UtensilsCrossed,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import {
   listStaffAccessRequests,
   listStaffAccounts,
   listCoffeeDrinks,
+  listCafeTables,
   listContactMessages,
   listEventRsvps,
   listFunctionBookings,
@@ -40,6 +42,7 @@ import type {
   MenuItemRecord,
   ServiceCatalogueRecord,
   StaffMemberRecord,
+  CafeTableRecord,
 } from './types';
 import { AuthGate } from './components/AuthGate';
 import { CateringPage } from './components/CateringPage';
@@ -50,9 +53,10 @@ import { NotificationsPage } from './components/NotificationsPage';
 import { PeoplePage } from './components/PeoplePage';
 import { ProfilePage } from './components/ProfilePage';
 import { VenuesPage } from './components/VenuesPage';
+import { TablesPage } from './components/TablesPage';
 
 const staffTabs: StaffTab[] = [
-  'home', 'menus', 'drinks', 'catering', 'venues', 'people', 'profile', 'notifications',
+  'home', 'menus', 'drinks', 'catering', 'venues', 'tables', 'people', 'profile', 'notifications',
 ];
 
 const getStaffTabFromPath = (pathname: string): StaffTab => {
@@ -97,6 +101,7 @@ export default function App() {
   const [staffAccounts, setStaffAccounts] = useState<StaffAccountRecord[]>([]);
   const [staffAccessRequests, setStaffAccessRequests] = useState<StaffAccessRequestRecord[]>([]);
   const [staffMembers, setStaffMembers] = useState<StaffMemberRecord[]>([]);
+  const [tables, setTables] = useState<CafeTableRecord[]>([]);
   const [dataError, setDataError] = useState<string | null>(null);
 
   const evaluateUser = useCallback(async (currentUser: User | null) => {
@@ -147,6 +152,7 @@ export default function App() {
         accountData,
         requestData,
         staffData,
+        tableData,
       ] = await Promise.all([
         listMenuItems(),
         listCoffeeDrinks(),
@@ -158,6 +164,7 @@ export default function App() {
         listStaffAccounts(),
         listStaffAccessRequests(),
         listStaffMembers().catch(() => [] as StaffMemberRecord[]),
+        listCafeTables(),
       ]);
       setMenuItems(menuData);
       setDrinks(drinkData);
@@ -169,6 +176,7 @@ export default function App() {
       setStaffAccounts(accountData);
       setStaffAccessRequests(requestData);
       setStaffMembers(staffData);
+      setTables(tableData);
     } catch (err) {
       setDataError(
         err instanceof Error ? err.message : 'Unable to load staff data from Firestore.'
@@ -250,6 +258,7 @@ export default function App() {
     { id: 'catering', label: 'Catering', icon: UtensilsCrossed },
     { id: 'home', label: 'Home', icon: Home, isCenter: true },
     { id: 'venues', label: 'Venues', icon: Building2 },
+    { id: 'tables', label: 'Tables', icon: Armchair },
     { id: 'people', label: 'People', icon: Users },
     { id: 'profile', label: 'Profile', icon: UserCircle2 },
   ];
@@ -370,6 +379,8 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'tables' && <TablesPage tables={tables} onRefresh={loadAllData} />}
+
         {activeTab === 'people' && (
           <PeoplePage
             currentUid={user.uid}
@@ -413,7 +424,7 @@ export default function App() {
         aria-label="Staff bottom navigation"
         className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-zinc-200 lg:hidden"
       >
-        <div className="max-w-3xl mx-auto px-1 sm:px-4 h-16 grid grid-cols-7 items-center">
+        <div className="max-w-3xl mx-auto px-1 sm:px-4 h-16 grid grid-cols-8 items-center">
           {bottomNavItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;

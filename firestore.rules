@@ -381,6 +381,27 @@ service cloud.firestore {
       allow delete: if isVerifiedAdmin();
     }
 
+    // Tables are managed by the signed-in staff workspace. Occupancy is kept current by staff;
+    // reservation overlap is checked by trusted Cloud Functions during allocation.
+    match /cafeTables/{tableId} {
+      allow get, list: if isVerifiedAdmin();
+      allow create: if isVerifiedAdmin()
+        && isValidId(tableId)
+        && incoming().keys().hasOnly(['name', 'capacity', 'status', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 60
+        && incoming().capacity is int && incoming().capacity >= 1 && incoming().capacity <= 60
+        && incoming().status == 'open' && incoming().isActive == true
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerifiedAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'isActive', 'name', 'capacity', 'updatedAt'])
+        && incoming().updatedAt == request.time
+        && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 60
+        && incoming().capacity is int && incoming().capacity >= 1 && incoming().capacity <= 60
+        && incoming().status in ['open', 'occupied'];
+      allow delete: if isVerifiedAdmin();
+    }
+
     // Customer menu orders (contains PII: phone)
     match /menuOrders/{orderId} {
       allow get, list, delete: if isVerifiedAdmin();

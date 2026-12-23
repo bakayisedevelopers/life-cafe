@@ -37,7 +37,7 @@ import {
   LiveServiceCatalogue,
   LiveStorageMedia,
   loadReelComments,
-  submitContactMessage,
+  askCafeAssistant,
   submitFunctionBooking,
   submitReelComment,
 } from '../firebase';
@@ -64,7 +64,6 @@ interface ReelHomeProps {
   ) => void;
   basketCount: number;
   onOpenBasket: () => void;
-  onOpenBooking: () => void;
   onOpenAccount: () => void;
 }
 
@@ -85,7 +84,6 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   onAddToBasket,
   basketCount,
   onOpenBasket,
-  onOpenBooking,
   onOpenAccount,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -406,11 +404,9 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   const [commentError, setCommentError] = useState<string | null>(null);
 
   const [askItem, setAskItem] = useState<ReelFeedItem | null>(null);
-  const [askName, setAskName] = useState('');
-  const [askEmail, setAskEmail] = useState('');
+  const [askMessages, setAskMessages] = useState<{ role: 'user' | 'model'; text: string }[]>([]);
   const [askQuestion, setAskQuestion] = useState('');
   const [askSubmitting, setAskSubmitting] = useState(false);
-  const [askSent, setAskSent] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
 
   const [bookingItem, setBookingItem] = useState<ReelFeedItem | null>(null);
@@ -434,16 +430,9 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
   const activeMedia = activeMediaItems[activeMediaIndex];
 
   const primaryNavItems = [
-    { id: 'home', label: 'Home' },
-    { id: 'menu', label: 'Our Menu' },
-    { id: 'drinks', label: 'Signature Drinks' },
-    { id: 'about', label: 'About Us' },
-    { id: 'contact', label: 'Contact' },
-  ];
-
-  const otherServicesItems = [
-    { id: 'venue', label: 'Venue', subtitle: 'Private spaces, meetings & gatherings' },
-    { id: 'catering', label: 'Catering', subtitle: 'Gourmet platters & barista coffee bar' },
+    { id: 'home', label: 'Restaurant' },
+    { id: 'catering', label: 'Catering' },
+    { id: 'venue', label: 'Venue' },
   ];
 
   useEffect(() => {
@@ -990,22 +979,32 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
 
   const handleAskSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!askItem) return;
+    if (!askItem || !askQuestion.trim()) return;
+    const question = askQuestion.trim();
+    const history = [...askMessages, { role: 'user' as const, text: question }];
+    setAskMessages(history);
+    setAskQuestion('');
     setAskError(null);
     setAskSubmitting(true);
     try {
-      await submitContactMessage({
-        name: askName,
-        email: askEmail,
-        subject: `Café Question: ${askItem.title}`,
-        message: askQuestion,
+      const answer = await askCafeAssistant({
+        question,
+        item: {
+          title: askItem.title,
+          category: askItem.categoryLabel,
+          description: askItem.description,
+          price: askItem.price,
+          priceUnit: askItem.priceUnit,
+          choices: askItem.choices,
+        },
+        history,
       });
-      setAskSent(true);
+      setAskMessages((messages) => [...messages, { role: 'model', text: answer }]);
     } catch (err) {
       setAskError(
         err instanceof Error && !err.message.startsWith('{')
           ? err.message
-          : 'Could not send your question right now. Please try again.'
+          : 'The assistant could not answer right now. Please try again.'
       );
     } finally {
       setAskSubmitting(false);
@@ -1044,9 +1043,9 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
 
   const openAskSheet = (item: ReelFeedItem) => {
     setAskItem(item);
-    setAskSent(false);
+    setAskMessages([]);
     setAskError(null);
-    setAskQuestion(`Hi Life Café, I have a question about ${item.title}: `);
+    setAskQuestion('');
   };
 
   const handleNavJump = (tabId: string) => {
@@ -1089,7 +1088,7 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
         </button>
 
         <nav aria-label="Desktop site navigation" className="pointer-events-auto hidden xl:flex items-center gap-0.5 rounded-2xl border border-white/10 bg-black/40 p-1 backdrop-blur-md">
-          {[['home', 'Home'], ['menu', 'Menu'], ['drinks', 'Drinks'], ['venue', 'Venue'], ['catering', 'Catering'], ['about', 'About'], ['contact', 'Contact']].map(([tab, label]) => <button key={tab} type="button" onClick={() => tab === 'home' ? handleNavJump('home') : handleNavJump(tab)} className={`rounded-xl px-2.5 py-2 text-[11px] font-semibold transition-colors ${(tab === mode || (tab === 'home' && mode === 'home')) ? 'bg-white/15 text-white' : 'text-zinc-200 hover:bg-white/10 hover:text-white'}`}>{label}</button>)}
+          {primaryNavItems.map(({ id, label }) => <button key={id} type="button" onClick={() => handleNavJump(id)} className={`rounded-xl px-3.5 py-2 text-[11px] font-semibold transition-colors ${(id === mode || (id === 'home' && mode === 'home')) ? 'bg-white/15 text-white' : 'text-zinc-200 hover:bg-white/10 hover:text-white'}`}>{label}</button>)}
         </nav>
 
         {/* TOP-CENTER: Open · Free WiFi Badge */}
@@ -1533,17 +1532,6 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
 
                 {/* Subtle bottom navigation links */}
                 <div className="flex items-center justify-center gap-3 text-xs text-zinc-300 pt-0.5 pointer-events-auto touch-none lg:hidden">
-                  {mode !== 'home' && (
-                    <>
-                      <button
-                        onClick={() => handleNavJump('home')}
-                        className="hover:text-white transition-colors"
-                      >
-                        Home
-                      </button>
-                      <span aria-hidden="true">·</span>
-                    </>
-                  )}
                   <button
                     onClick={() => handleNavJump('about')}
                     className="hover:text-white transition-colors"
@@ -1551,33 +1539,11 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                     About
                   </button>
                   <span aria-hidden="true">·</span>
-                  {mode === 'venue' && (
-                    <>
-                      <button
-                        onClick={() => handleNavJump('catering')}
-                        className="hover:text-white transition-colors"
-                      >
-                        Catering
-                      </button>
-                      <span aria-hidden="true">·</span>
-                    </>
-                  )}
-                  {mode === 'catering' && (
-                    <>
-                      <button
-                        onClick={() => handleNavJump('venue')}
-                        className="hover:text-white transition-colors"
-                      >
-                        Venue
-                      </button>
-                      <span aria-hidden="true">·</span>
-                    </>
-                  )}
                   <button
-                    onClick={() => handleNavJump('menu')}
+                    onClick={() => handleNavJump('policies')}
                     className="hover:text-white transition-colors"
                   >
-                    Full Menu
+                    Policies
                   </button>
                 </div>
               </div>
@@ -1657,40 +1623,6 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
               })}
             </nav>
 
-            <div className="pt-4 border-t border-white/15 space-y-2.5">
-              <p className="px-1 text-[11px] font-mono text-amber-400 uppercase tracking-[0.2em] font-semibold">
-                Other Services
-              </p>
-              <div className="flex flex-col space-y-2">
-                {otherServicesItems.map((service) => {
-                  const isActive = mode === service.id;
-                  return (
-                    <button
-                      key={service.id}
-                      onClick={() => handleNavJump(service.id)}
-                      className={`w-full px-4 py-3 rounded-2xl text-left transition-all flex items-center justify-between gap-3 border ${
-                        isActive
-                          ? 'bg-white/15 border-white/25 text-white'
-                          : 'bg-white/8 hover:bg-white/15 border-white/10 text-zinc-100'
-                      }`}
-                    >
-                      <div>
-                        <p className="font-serif text-lg sm:text-xl text-white leading-tight">
-                          {service.label}
-                        </p>
-                        <p className="text-[11px] text-zinc-300 mt-0.5">
-                          {service.subtitle}
-                        </p>
-                      </div>
-                      {isActive && (
-                        <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
             <div className="pt-4 border-t border-white/15 flex flex-col items-center gap-3">
               <button
                 onClick={() => { setMenuOpen(false); onOpenAccount(); }}
@@ -1707,16 +1639,6 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
               >
                 <ShoppingBag className="w-4 h-4" />
                 View Cart ({basketCount})
-              </button>
-              <button
-                onClick={() => {
-                  setMenuOpen(false);
-                  onOpenBooking();
-                }}
-                className="w-full min-h-[46px] px-5 py-2.5 rounded-2xl border border-white/20 bg-white/10 hover:bg-white/20 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors"
-              >
-                <Calendar className="w-4 h-4" />
-                Reserve a Table
               </button>
               <p className="text-[11px] text-zinc-300 font-mono text-center">
                 {BRAND_PROFILE.phone} · {BRAND_PROFILE.location}
@@ -1965,60 +1887,32 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                 <h3 className="font-serif text-lg font-bold text-zinc-900">
                   Ask About {askItem.title}
                 </h3>
-                <p className="text-xs text-zinc-500">
-                  Questions go straight to our Life Café team
-                </p>
+                <p className="text-xs text-zinc-500">Ask about this item, payment, or availability</p>
               </div>
               <button
                 onClick={() => setAskItem(null)}
                 className="min-h-[40px] min-w-[40px] p-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 flex items-center justify-center"
-                aria-label="Close question form"
+                aria-label="Close assistant"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {askSent ? (
-              <div className="py-8 text-center space-y-3">
-                <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
-                  <Check className="w-6 h-6" />
-                </div>
-                <h4 className="text-base font-bold text-zinc-900">Question Sent!</h4>
-                <p className="text-xs text-zinc-600">
-                  Thank you, {askName}. Our team will get back to you at {askEmail}.
-                </p>
-                <button
-                  onClick={() => setAskItem(null)}
-                  className="px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold"
-                >
-                  Back
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleAskSubmit} className="pt-4 space-y-3">
-                <input
-                  type="text"
-                  required
-                  placeholder="Your Name *"
-                  value={askName}
-                  onChange={(e) => setAskName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-zinc-900"
-                />
-                <input
-                  type="email"
-                  required
-                  placeholder="Your Email *"
-                  value={askEmail}
-                  onChange={(e) => setAskEmail(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-zinc-900"
-                />
+            <div className="pt-4 flex max-h-[45dvh] min-h-36 flex-col gap-3 overflow-y-auto" aria-live="polite">
+              {askMessages.length === 0 && <p className="rounded-2xl bg-zinc-100 px-3.5 py-3 text-sm text-zinc-700">Hi, I can answer questions about {askItem.title}, ordering, payment, or availability.</p>}
+              {askMessages.map((message, index) => (
+                <p key={`${message.role}-${index}`} className={`max-w-[90%] whitespace-pre-wrap rounded-2xl px-3.5 py-3 text-sm leading-5 ${message.role === 'user' ? 'ml-auto bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-800'}`}>{message.text}</p>
+              ))}
+              {askSubmitting && <p className="text-xs text-zinc-500">Checking that for you…</p>}
+            </div>
+            <form onSubmit={handleAskSubmit} className="pt-3 space-y-3">
                 <textarea
-                  rows={3}
+                  rows={2}
                   required
-                  placeholder="Ask about ingredients, allergens, group bookings..."
+                  placeholder="Type your question…"
                   value={askQuestion}
                   onChange={(e) => setAskQuestion(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-zinc-900"
+                  className="w-full resize-none px-3.5 py-2.5 rounded-xl bg-zinc-100 border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900"
                 />
                 {askError && (
                   <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
@@ -2031,10 +1925,9 @@ export const ReelHome: React.FC<ReelHomeProps> = ({
                   className="w-full min-h-[44px] py-3 rounded-xl bg-black text-white text-xs font-bold hover:bg-zinc-800 disabled:opacity-60 flex items-center justify-center gap-2"
                 >
                   <Send className="w-4 h-4" />
-                  {askSubmitting ? 'Sending...' : 'Send Question'}
+                  {askSubmitting ? 'Thinking…' : 'Ask'}
                 </button>
-              </form>
-            )}
+            </form>
           </div>
         </div>
       )}
