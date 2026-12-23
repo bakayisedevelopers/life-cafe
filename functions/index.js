@@ -31,16 +31,9 @@ function phoneIdentity(value) { return String(value || "").replace(/[^0-9]/g, ""
 function phoneIdentityHash(value) { return crypto.createHash("sha256").update(phoneIdentity(value)).digest("hex"); }
 function hasAuth(request) { return Boolean(request.auth?.uid); }
 
-function johannesburgDateKey(now = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Johannesburg", year: "2-digit", month: "2-digit", day: "2-digit" }).formatToParts(now);
-  const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${value.year}${value.month}${value.day}`;
-}
-
-function orderQueuePrefix(items) {
-  const hasMeals = items.some((item) => item.catalog === "menuItems");
-  const hasDrinks = items.some((item) => item.catalog === "coffeeDrinks");
-  return hasMeals && hasDrinks ? "M" : hasDrinks ? "D" : "F";
+function randomOrderCode() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  return Array.from({ length: 5 }, () => alphabet[crypto.randomInt(alphabet.length)]).join("");
 }
 
 async function saveCafeCustomerProfile(uid, values = {}) {
@@ -143,34 +136,46 @@ async function reserveInventoryAndCreateOrder(orderRef, items, orderData) {
     grouped.set(key, current);
   }
   const reservations = [...grouped.values()];
-  const dateKey = johannesburgDateKey();
-  const prefix = orderQueuePrefix(items);
-  const queueCounterRef = firestore.collection("orderQueueCounters").doc(`${dateKey}_${prefix}`);
-  let queueNumber = "";
-  await firestore.runTransaction(async (transaction) => {
-    const refs = reservations.map((entry) => ({ entry, ref: firestore.collection(entry.catalog).doc(entry.id) }));
-    const [snapshots, counterSnapshot] = await Promise.all([
-      Promise.all(refs.map(({ ref }) => transaction.get(ref))),
-      transaction.get(queueCounterRef),
-    ]);
-    const limitedReservations = [];
-    refs.forEach(({ entry, ref }, index) => {
-      const snapshot = snapshots[index];
-      if (!snapshot.exists || snapshot.data().isAvailable !== true) throw new HttpsError("failed-precondition", "One or more items are no longer available. Refresh the menu and try again.");
-      const item = snapshot.data();
-      if (typeof item.stockQuantity !== "number") return;
-      const reservedQuantity = Math.max(0, Number(item.reservedQuantity) || 0);
-      const available = Math.max(0, Number(item.stockQuantity) - reservedQuantity);
-      if (available < entry.quantity) throw new HttpsError("failed-precondition", `${cleanString(item.name, 100)} has only ${available} available today.`);
-      transaction.set(ref, { reservedQuantity: reservedQuantity + entry.quantity }, { merge: true });
-      limitedReservations.push(entry);
-    });
-    const sequence = (Number(counterSnapshot.data()?.lastSequence) || 0) + 1;
-    queueNumber = `${prefix}-${dateKey}-${String(sequence).padStart(4, "0")}`;
-    transaction.set(queueCounterRef, { dateKey, prefix, lastSequence: sequence, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
-    transaction.set(orderRef, { ...orderData, status: "placed", queueNumber, queueDate: dateKey, inventoryReservations: limitedReservations, inventoryReserved: limitedReservations.length > 0 });
-  });
-  return { queueNumber, queueDate: dateKey };
+  const reservationExpiryMs = 7 * 24 * 60 * 60 * 1000;
+  const codeCollection = firestore.collection("orderQueueCodes");
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const queueNumber = randomOrderCode();
+    const queueCodeRef = codeCollection.doc(queueNumber);
+    try {
+      await firestore.runTransaction(async (transaction) => {
+        const refs = reservations.map((entry) => ({ entry, ref: firestore.collection(entry.catalog).doc(entry.id) }));
+        const [snapshots, codeSnapshot] = await Promise.all([
+          Promise.all(refs.map(({ ref }) => transaction.get(ref))),
+          transaction.get(queueCodeRef),
+        ]);
+        if (codeSnapshot.exists && Number(codeSnapshot.data()?.reusableAfterMs || 0) > Date.now()) {
+          const collision = new Error("ORDER_QUEUE_CODE_COLLISION");
+          collision.code = "ORDER_QUEUE_CODE_COLLISION";
+          throw collision;
+        }
+        const limitedReservations = [];
+        refs.forEach(({ entry, ref }, index) => {
+          const snapshot = snapshots[index];
+          if (!snapshot.exists || snapshot.data().isAvailable !== true) throw new HttpsError("failed-precondition", "One or more items are no longer available. Refresh the menu and try again.");
+          const item = snapshot.data();
+          if (typeof item.stockQuantity !== "number") return;
+          const reservedQuantity = Math.max(0, Number(item.reservedQuantity) || 0);
+          const available = Math.max(0, Number(item.stockQuantity) - reservedQuantity);
+          if (available < entry.quantity) throw new HttpsError("failed-precondition", `${cleanString(item.name, 100)} has only ${available} available today.`);
+          transaction.set(ref, { reservedQuantity: reservedQuantity + entry.quantity }, { merge: true });
+          limitedReservations.push(entry);
+        });
+        const reusableAfterMs = Date.now() + reservationExpiryMs;
+        transaction.set(queueCodeRef, { orderId: orderRef.id, reusableAfterMs, createdAt: admin.firestore.FieldValue.serverTimestamp() });
+        transaction.set(orderRef, { ...orderData, status: "placed", queueNumber, inventoryReservations: limitedReservations, inventoryReserved: limitedReservations.length > 0 });
+      });
+      return { queueNumber };
+    } catch (error) {
+      if (error.code === "ORDER_QUEUE_CODE_COLLISION") continue;
+      throw error;
+    }
+  }
+  throw new HttpsError("resource-exhausted", "Could not allocate a unique order code. Please try checkout again.");
 }
 
 async function settleOrderInventory(orderRef, consume) {
