@@ -162,7 +162,7 @@ export async function askCafeAssistant(input: {
   history: { role: 'user' | 'model'; text: string }[];
 }): Promise<string> {
   if (!app) throw new Error('The Life Café assistant is unavailable right now.');
-  const ai = getAI(app, { backend: new AgentPlatformBackend('us-central1') });
+  const ai = getAI(app, { backend: new AgentPlatformBackend('global') });
   const availabilityTool: FunctionDeclaration = {
     name: 'checkCafeAvailability',
     description: 'Check live table or venue availability for a requested date, time, and guest count. Use this before claiming that a table or venue is available.',
